@@ -1,0 +1,5 @@
+# Restrict the development build to its required inputs.
+**
+!Dockerfile
+!.dockerignore
+!requirements-linux-amd64.lock
