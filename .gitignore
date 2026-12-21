@@ -1,0 +1,55 @@
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+credentials.json
+secrets/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node.js and Next.js
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+.vercel/
+
+# Local datasets and databases
+/data/
+*.zip
+*.sqlite
+*.sqlite3
+*.db
+
+# Local development files
+/local/
+*.log
+logs/
+tmp/
+.vscode/
+.idea/
+
+# Test artifacts
+.coverage
+htmlcov/
+coverage/
+playwright-report/
+test-results/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
