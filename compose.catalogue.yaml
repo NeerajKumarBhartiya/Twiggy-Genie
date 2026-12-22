@@ -3,7 +3,9 @@ x-app: &app
   platform: linux/amd64
   build:
     context: ./backend
-    target: development
+    dockerfile: Catalogue.Dockerfile
+    sbom: true
+    provenance: mode=max
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -19,6 +21,8 @@ services:
     build:
       context: ./backend
       dockerfile: catalogue/Postgres.Dockerfile
+      sbom: true
+      provenance: mode=max
     environment:
       POSTGRES_DB: twiggy
       POSTGRES_PASSWORD_FILE: /run/secrets/admin
@@ -57,17 +61,17 @@ services:
       - ./data/twiggy_genie_v1.zip:/app/data/twiggy_genie_v1.zip:ro
   seed:
     <<: *app
-    command: ["python", "-B", "-m", "backend.catalogue.bootstrap"]
+    entrypoint: ["python", "-B", "-m", "backend.catalogue.bootstrap"]
+    command: []
     volumes:
-      - ./backend/catalogue:/app/backend/catalogue:ro
+      - ./backend/catalogue/bootstrap.py:/app/backend/catalogue/bootstrap.py:ro
+      - ./backend/catalogue/001_catalogue.sql:/app/backend/catalogue/001_catalogue.sql:ro
       - ./data/twiggy_genie_v1.zip:/dataset.zip:ro
     secrets: [admin, reader]
   api:
     <<: *app
-    command: ["python", "-B", "-m", "uvicorn", "backend.catalogue.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     networks: [local_api, database]
     ports: ["127.0.0.1:8000:8000"]
-    volumes: ["./backend/catalogue:/app/backend/catalogue:ro"]
     secrets: [reader]
 networks:
   database:

@@ -1,0 +1,9 @@
+**
+!Catalogue.Dockerfile
+!Catalogue.Dockerfile.dockerignore
+!runtime-musl.lock
+!catalogue/
+catalogue/**
+!catalogue/api.py
+!catalogue/store.py
+!catalogue/explorer.html

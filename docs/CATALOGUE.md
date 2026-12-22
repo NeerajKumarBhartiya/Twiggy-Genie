@@ -1,6 +1,6 @@
 # Local catalogue API
 
-Use Python 3.11, Docker Compose v2.20 or newer with Linux AMD64 support, and the official v1 archive in data/twiggy_genie_v1.zip. See [dataset setup](DATASET.md).
+Use Python 3.11 on the host, Docker Compose with SBOM and provenance support with Linux AMD64 support, and the official v1 archive in data/twiggy_genie_v1.zip. See [dataset setup](DATASET.md).
 Run from the project root. The host runs the standard-library checks. Docker runs the API and database. Use a local Docker engine and reserve port 8000 for this project.
 
     python scripts/catalogue_dev.py --verify-restart
@@ -20,6 +20,23 @@ Example requests
 - /dishes?city=Delhi&q=biryani&min_spice=1&max_spice=4
 
 Use limit and offset for pagination. Only open restaurants appear by default. The listing accepts open_only=false. A closed restaurant returns an empty menu. Unknown IDs return HTTP 404. Invalid filters return 422. Dish search matches a literal substring. Diet values are veg, jain, eggetarian and nonveg. The last permits all categories. Repeat avoid for each excluded allergen. Prices are per dish in paise, before fees. These public catalogue filters do not apply a signed-in profile or authorize checkout. Descriptions are excluded.
+
+## Catalogue runtime
+
+The API and loader use a Python 3.15 Alpine image for Linux AMD64.
+The build checks wheel hashes in `backend/runtime-musl.lock` and installs
+offline. The loader mounts the bootstrap module, schema and data archive
+read-only. The API uses the code built into the image. Rerun the start
+command after editing the API or Explorer.
+
+Host checks and the separate development test image still use Python 3.11.
+The development lock targets glibc. Keep the Alpine lock separate and
+verify its native wheels for CPython 3.15 on musl when updating packages.
+The first build requires access to Docker Hub, dhi.io and PyPI.
+
+Compose requests an SBOM and maximum-mode provenance for the database
+and catalogue builds. Check actual image digests, attestations, signatures,
+licences and scan results separately before release.
 
 ## Local data
 
