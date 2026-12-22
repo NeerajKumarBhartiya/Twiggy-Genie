@@ -1,0 +1,82 @@
+name: twiggy-catalogue
+x-app: &app
+  platform: linux/amd64
+  build:
+    context: ./backend
+    target: development
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777"]
+  networks: [database]
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    platform: linux/amd64
+    build:
+      context: ./backend
+      dockerfile: catalogue/Postgres.Dockerfile
+    environment:
+      POSTGRES_DB: twiggy
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=icu --icu-locale=en-IN --auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    command: ["postgres", "-c", "timezone=Asia/Kolkata", "-c", "password_encryption=scram-sha-256"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /var/run/postgresql:rw,nosuid,nodev,noexec,size=16m,uid=70,gid=70,mode=3775
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [database]
+    secrets: [admin]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "twiggy"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+  tests:
+    profiles: ["check"]
+    platform: linux/amd64
+    build:
+      context: ./backend
+      target: development
+    command: ["python", "-B", "-m", "unittest", "discover", "-s", "backend/tests", "-v"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777"]
+    volumes:
+      - ./backend/catalogue:/app/backend/catalogue:ro
+      - ./backend/tests:/app/backend/tests:ro
+      - ./data/twiggy_genie_v1.zip:/app/data/twiggy_genie_v1.zip:ro
+  seed:
+    <<: *app
+    command: ["python", "-B", "-m", "backend.catalogue.bootstrap"]
+    volumes:
+      - ./backend/catalogue:/app/backend/catalogue:ro
+      - ./data/twiggy_genie_v1.zip:/dataset.zip:ro
+    secrets: [admin, reader]
+  api:
+    <<: *app
+    command: ["python", "-B", "-m", "uvicorn", "backend.catalogue.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    networks: [local_api, database]
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["./backend/catalogue:/app/backend/catalogue:ro"]
+    secrets: [reader]
+networks:
+  database:
+    internal: true
+  local_api: {}
+volumes:
+  pgdata: {}
+secrets:
+  admin:
+    file: ./local/catalogue-secrets/admin
+  reader:
+    file: ./local/catalogue-secrets/reader

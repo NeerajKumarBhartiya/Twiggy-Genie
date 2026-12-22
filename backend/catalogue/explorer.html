@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Genie · API Explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbfaf7;color:#25251f;font:15px/1.5 system-ui,sans-serif}
+header,nav,.row,.tabs,.bar,.brand,.links{display:flex;align-items:center;gap:14px}
+header,.row,.bar{justify-content:space-between}
+header{background:white;border-bottom:1px solid #e5e3dc}
+header>div,main{width:min(92%,1440px);margin:auto}
+header>div{padding:16px 0}
+.brand{font-size:21px;letter-spacing:-.9px;font-weight:800;gap:9px}
+small,.sub{color:#696c67;font-size:13px;letter-spacing:0;font-weight:500}
+.links{gap:24px}a{color:inherit;text-decoration:none;font-weight:600;font-size:14px}a:hover{text-decoration:underline}
+main{padding:20px 0}
+h1,h2,p{margin:0}h1{font-size:clamp(32px,4vw,44px);letter-spacing:-1.9px;line-height:1.2}
+h2{font-size:23px;letter-spacing:-.7px}p{color:#62655e;margin:7px 0 0}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;font-weight:600;background:none;border:0;border-radius:9px;padding:10px 14px}
+button:hover{background:#f0eee8}button:disabled{opacity:.6}button:focus-visible,a:focus-visible,input:focus,select:focus{outline:3px solid #fab58e;outline-offset:2px}
+#state{background:#efece6;padding:7px 14px;border-radius:20px;font-size:13px;font-weight:600;white-space:nowrap}
+#state.ok,.get{color:#116648;background:#dff5e9}
+nav{margin:18px 0 14px;gap:10px;flex-wrap:wrap}
+nav button{border:1px solid #deded6;background:white;display:flex;gap:10px;align-items:center;font-size:14px}
+nav button[aria-pressed=true]{border-color:#de5721;background:#fff2e9;color:#a33810}
+.get{font:bold 12px monospace;padding:4px 7px;border-radius:5px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:stretch}
+section{min-width:0;background:white;border:1px solid #e4e2da;border-radius:18px;overflow:hidden}
+form{padding:24px}.path{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;overflow-wrap:anywhere}
+code,pre{font:13px/1.7 ui-monospace,Consolas,monospace}
+label{font-size:13px;font-weight:600;display:grid;gap:6px;min-width:0}
+input,select{padding:10px 11px;border-radius:8px;border:1px solid #d8dad4;background:#fff;font-size:14px;width:100%;font-weight:400}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+#run{background:#cb4515;color:white;margin-left:auto;padding:10px 17px;white-space:nowrap}
+#run:hover{background:#a83510}#reset{color:#ab3d13;font-size:13px}
+summary{cursor:pointer;font-size:14px;font-weight:600}details{border-top:1px solid #ecebe5;padding-top:14px}
+.console{background:#192322;border-color:#192322;color:#eef6f2}
+.bar{padding:16px 20px;background:#23302e;gap:8px}
+.bar button{border:1px solid #55635f;color:white;font-size:12px;padding:6px 10px}
+.bar button:hover,.tabs button:hover{background:#384943}
+#url{display:block;padding:16px 20px;overflow-wrap:anywhere;color:#addfd2;border-bottom:1px solid #35413e}
+.tabs{padding:10px 20px;gap:5px;flex-wrap:wrap}
+.tabs button{font-size:13px;color:#b8c6c3;padding:7px 10px}
+.tabs button[aria-pressed=true]{background:#364744;color:white}
+#result{color:#9ee7bf;margin-left:auto;font-size:12px}
+pre{margin:0;padding:8px 22px 22px;overflow:auto;height:415px;tab-size:2}
+.key{color:#a9caff}.str{color:#b3e5bc}.num{color:#ffc28c}
+footer{font-size:13px;color:#686961;padding-top:18px}
+@media(max-width:850px){.grid{grid-template-columns:1fr}header,.row{flex-wrap:wrap}.links{gap:14px}main{padding-top:24px}form{padding:18px}nav{display:grid;grid-template-columns:1fr 1fr}nav button{padding:10px 7px;font-size:13px;gap:6px}.path code{font-size:12px}.fields{gap:10px}.brand small{display:none}pre{height:310px}}
+[hidden]{display:none!important}
+#resources{position:relative;border:0;padding:0}
+#resources summary{padding:9px 14px;border:1px solid #dadcd6;border-radius:10px}
+#resources>div{position:absolute;right:0;top:110%;width:180px;background:white;border-radius:12px;padding:6px;box-shadow:0 8px 32px #19232226;z-index:2}
+#resources a{display:block;padding:12px;border-radius:7px}
+#resources a:hover{background:#fff2e9}
+section{box-shadow:0 3px 12px #30251006}
+form{padding:clamp(16px,1.5vw,22px)}
+.fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+fieldset{grid-column:1/-1;padding:0;margin:0;min-width:0;border:0}
+legend,label,.sub,footer{font-size:14px}
+legend{font-weight:600;margin-bottom:8px;padding:0}
+input,select,nav button{font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chips label{display:block;position:relative;cursor:pointer}
+.chips input{position:absolute;opacity:0;width:1px;height:1px}
+.chips span{display:block;padding:6px 12px;border:1px solid #dadcd6;border-radius:20px;font-weight:500}
+.chips input:checked+span{background:#fff0e7;color:#9f330a;border-color:#db692f}
+.chips input:checked+span:before{content:"✓ "}
+.chips input:focus-visible+span{outline:3px solid #fab58e}
+code,pre{font-size:14px}
+#result{margin:0 22px 10px;font:14px/1.6 ui-monospace,monospace}
+#result.error{color:#ffb69f}
+#jsonCopy{margin-left:auto;border:1px solid #53645f;color:white}
+#cards{height:415px;overflow:auto;padding:0 22px 16px}
+article{border-top:1px solid #374542;padding:14px 0}
+article strong{font-size:16px;overflow-wrap:anywhere}
+article b{color:#b0efcd;white-space:nowrap}
+article p,#cards>p{color:#c3d1cb;font-size:14px;overflow-wrap:anywhere}
+.tabs button,.bar button{font-size:14px}
+@media(max-width:850px){#cards{height:345px}header>div{gap:6px}.brand{font-size:18px}.brand svg{width:32px}#version{display:none}.tabs{padding:12px;gap:3px}.tabs button{font-size:13px;padding:7px}.links summary{font-size:13px}nav button{font-size:14px}}
+@media(max-width:480px){.fields{grid-template-columns:1fr}.row{gap:8px}h1{font-size:29px}#state{font-size:12px;padding:6px 10px}#reset{padding:6px}#resources summary{padding:8px}header .brand{gap:5px}}
+#theme{font-size:22px;line-height:1;padding:8px}
+input:invalid{border-color:#c2410c}
+.dark{color-scheme:dark;background:#101817;color:#f7f6f2}
+.dark :is(header,section:not(.console),#resources>div,nav button,input,select){background:#1d2927;border-color:#40524e}
+.dark :is(p,small,.sub,footer){color:#becbc8}
+.dark :is(button:hover,#resources a:hover){background:#30433f}
+.dark :is(#resources summary,.chips span,details){border-color:#495d57}
+.dark #reset{color:#ffa980}
+.dark nav button[aria-pressed=true],.dark .chips input:checked+span{background:#482d21;color:#ffc099;border-color:#ed8659}
+.dark #state:not(.ok){background:#394640}
+.dark .console{border-color:#40524e}
+.dark #run{background:#be400e}
+#pager{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 22px 12px}
+#range{margin-right:auto;font-size:14px;color:#dbeae4}
+#pager button{border:1px solid #596965;font-size:14px;padding:7px 11px}
+#pager button:hover:enabled{background:#354744}
+#pager button:disabled{cursor:default;opacity:.5}
+.dark nav button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #ed8659}
+.dark input::placeholder{color:#b0bfb9}
+@media(max-width:540px){
+  #pager{padding:0 14px 12px}
+  #range{flex-basis:100%}
+  #pager button{flex:1;padding:10px}
+  #run{padding:10px 12px;font-size:14px}
+  .path code{min-width:0;flex:1}
+  .tabs{gap:4px}
+  #cards,pre{padding-inline:14px}
+}
+</style>
+<header><div class="row">
+<div class="brand"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#dc501b"/><path fill="white" d="M7 21h26q-2 10-13 10T7 21M15 32h10v2H15zM23 5q0 8 8 8-8 0-8 7 0-7-8-7 8 0 8-8M12 10q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5"/></svg>Twiggy Genie <small> / &nbsp; Developer tools</small></div>
+<div class="links"><small id="version"></small>
+<button id="theme" aria-label="Toggle dark mode" aria-pressed="false" title="Toggle dark mode">☾</button>
+<details id="resources"><summary>Resources</summary>
+<div><a href="/swagger">Swagger UI</a><a href="/openapi.json">OpenAPI JSON</a></div>
+</details></div></div>
+</header>
+<main>
+<div class="row"><h1>API Explorer</h1><span id="state">Checking catalogue…</span></div>
+<p>Test read-only requests against the live catalogue.</p>
+<nav aria-label="Endpoints"></nav>
+<div class="grid">
+<section><form autocomplete="off">
+<div class="path"><span class="get">GET</span><code id="route"></code><button id="run">Run request →</button></div>
+<div class="row"><h2></h2><button type="button" id="reset">Reset example</button></div>
+<p class="sub" id="hint"></p>
+<div class="fields" id="basic"></div>
+<details id="advanced"><summary>More parameters</summary><div class="fields" id="more"></div></details>
+</form></section>
+<section class="console">
+<div class="bar"><strong>Request URL</strong><button id="copy">Copy URL</button></div>
+<code id="url"></code>
+<div class="tabs"><button id="preview">Preview</button><button id="response">JSON</button><button id="schema">Schema</button><button id="jsonCopy" disabled>Copy JSON</button></div>
+<div id="result" role="status"></div>
+<div id="pager" role="group" aria-label="Result pages" hidden>
+  <span id="range" aria-live="polite"></span>
+  <button id="previous" type="button">← Previous</button>
+  <button id="next" type="button">Next →</button>
+</div>
+<div id="cards" tabindex="0" aria-label="Catalogue results"></div>
+<pre tabindex="0"></pre>
+</section>
+</div>
+<footer>Prices are per dish, before fees and delivery. The API uses paise. ₹350 = 35,000 paise.</footer>
+</main>
+<script>
+const $ = selector => document.querySelector(selector);
+const routes = [
+  ['/dishes','Dishes','Search dishes','Try a Jain meal in Bengaluru up to ₹350, excluding gluten and tree nuts.',
+    {city:'Bengaluru',diet:'jain',avoid:['gluten','tree_nut'],max_unit_paise:'350',q:'',limit:5}],
+  ['/restaurants','Restaurants','List restaurants','Filter restaurants by city, cuisine and availability.',
+    {city:'Mumbai',cuisine:'',open_only:true,limit:5}],
+  ['/restaurants/{restaurant_id}/menu','Menu','Restaurant menu','Choose a restaurant ID from the restaurant listings.',
+    {restaurant_id:'R001',diet:'veg',avoid:[],limit:5}],
+  ['/health','Health','Catalogue health','Check the connection and catalogue version.',{}]
+];
+const labels = {city:'City',q:'Dish name',diet:'Diet',max_unit_paise:'Max price per dish (₹)',avoid:'Exclude allergens',restaurant_id:'Restaurant ID',limit:'Results per page',offset:'Offset',min_spice:'Minimum spice',max_spice:'Maximum spice',open_only:'Open only',cuisine:'Cuisine'};
+const cities=['Bengaluru','Chennai','Delhi','Hyderabad','Mumbai','Pune'];
+const allergens=['dairy','egg','gluten','peanut','shellfish','soy','tree_nut'];
+const names={veg:'Vegetarian',jain:'Jain',nonveg:'All diets',eggetarian:'Eggetarian',true:'Yes',false:'No'};
+const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2});
+let spec, active, data, current, generation=0;
+function text(parent,tag,value){
+  const el=document.createElement(tag);
+  el.textContent=value;
+  parent.append(el);
+  return el;
+}
+function preview(){
+  const box=$('#cards');
+  box.replaceChildren();
+  box.scrollTop=0;
+  if(!data.items?.length){
+    text(box,'p',data.is_open===false?'This restaurant is closed.':'No results on this page. Check filters and offset.');
+    return;
+  }
+  for(const item of data.items){
+    const row=document.createElement('article');
+    const title=document.createElement('div');
+    title.className='row';
+    row.append(title);
+    text(title,'strong',item.name);
+    if(item.price_paise!=null){
+      text(title,'b',currency.format(item.price_paise/100));
+      text(row,'p',item.restaurant_name+' · '+item.prep_minutes+' min prep · ★ '+item.rating);
+      text(row,'p',item.allergens.length?'Listed allergens: '+item.allergens.map(a=>a.replaceAll('_',' ')).join(', '):'No allergens listed');
+    }else{
+      text(title,'b',item.is_open?'Open':'Closed');
+      text(row,'p',item.id+' · '+item.city+' · '+item.cuisine+' · ★ '+item.rating);
+    }
+    box.append(row);
+  }
+}
+const form=$('form');
+function display(value){
+  const pre=$('pre');
+  pre.replaceChildren();
+  const json=JSON.stringify(value,null,2);
+  if(typeof value==='string'){pre.textContent=value;return}
+  const pattern=/"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?|true|false|null/g;
+  let start=0;
+  for(const m of json.matchAll(pattern)){
+    const end=m.index+m[0].length;
+    pre.append(json.slice(start,m.index));
+    const span=document.createElement('span');
+    span.className=json[end]===':'?'key':m[0].startsWith('"')?'str':'num';
+    span.textContent=m[0];pre.append(span);start=end;
+  }
+  pre.append(json.slice(start));pre.scrollTop=0;
+}
+function syncPager(visible){
+  $('#pager').hidden=!visible;
+  if(!visible)return;
+  const {total,offset,limit,items}=data;
+  $('#range').textContent=items.length
+    ? 'Showing '+(offset+1)+'–'+(offset+items.length)+' of '+total
+    : total?'No results at this offset':'No matches';
+  $('#previous').disabled=offset===0;
+  $('#next').disabled=offset+limit>=total;
+}
+function changePage(direction){
+  if(!Array.isArray(data?.items))return;
+  const {offset,limit,total}=data;
+  const next=Math.max(0,offset+direction*limit);
+  if(next===offset || (direction>0 && next>=total))return;
+  form.elements.namedItem('offset').value=String(next);
+  update();
+  return execute();
+}
+function tab(schema){
+  const showCards=schema==='preview' && Array.isArray(data?.items);
+  $('#preview').disabled=!Array.isArray(data?.items);
+  $('#preview').setAttribute('aria-pressed',String(showCards));
+  $('#schema').setAttribute('aria-pressed',String(schema===true));
+  $('#response').setAttribute('aria-pressed',String(!showCards && schema!==true));
+  syncPager(showCards);
+  $('#cards').hidden=!showCards;
+  $('pre').hidden=showCards;
+  $('#jsonCopy').disabled=schema!==true && typeof data==='string';
+  if(showCards){preview();return}
+  if(schema!==true){display(data);return}
+  const ref=spec.paths[active[0]].get.responses['200'].content['application/json'].schema;
+  const models={};
+  function collect(obj){
+    if(!obj || typeof obj!=='object')return;
+    if(obj.$ref){
+      const key=obj.$ref.split('/').pop();
+      if(!(key in models)){models[key]=spec.components.schemas[key];collect(models[key])}
+    }else Object.values(obj).forEach(collect);
+  }
+  collect(ref);display(Object.keys(models).length?models:ref);
+}
+function update(){
+  const previous=current;
+  let path=active[0];
+  const params=new URLSearchParams();
+  for(const [k,v] of new FormData(form)){
+    const value=v.trim();
+    if(k==='restaurant_id')path=path.replace('{restaurant_id}',encodeURIComponent(value));
+    else if(k==='avoid')params.append(k,value);
+    else if(k==='max_unit_paise' && value){
+      const [whole,fraction='']=value.split('.');
+      if(/^[0-9]+([.][0-9]{1,2})?$/.test(value)){
+        params.set(k,String(Number(whole)*100+Number(fraction.padEnd(2,'0'))));
+      }
+    }
+    else if(value)params.set(k,value);
+  }
+  current=location.origin+path+(params.size?'?'+params:'');
+  const valid=!form.querySelector(':invalid');
+  $('#copy').disabled=!valid;
+  $('#url').textContent=valid?current:'Correct the highlighted fields to generate a URL.';
+  if(valid && previous===current && data!==undefined && !$('#result').className.includes('invalid'))return;
+  generation++;
+  $('#result').className=valid?'':'error invalid';
+  $('#result').textContent=valid?'Ready to run':'Invalid parameters';
+  data='Run the request to refresh results.';tab(false);
+}
+function selectRoute(route){
+  active=route;
+  const [path,,title,hint,example]=route;
+  document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',String(routes[i]===route)));
+  $('#route').textContent=path;$('h2').textContent=title;$('#hint').textContent=hint;
+  $('#basic').replaceChildren();$('#more').replaceChildren();$('#advanced').open=false;
+  const params=spec.paths[path].get.parameters||[];
+  $('#advanced').hidden=params.length===Object.keys(example).length;
+  const keys=[...Object.keys(example),...params.map(p=>p.name).filter(k=>!(k in example))];
+  for(const key of keys){
+    const param=params.find(p=>p.name===key);
+    const rule=param.schema.anyOf?.[0]||param.schema;
+    if(key==='avoid'){
+      const group=document.createElement('fieldset');
+      text(group,'legend',labels.avoid);
+      const chips=document.createElement('div');
+      chips.className='chips';
+      for(const value of allergens){
+        const label=document.createElement('label');
+        const check=document.createElement('input');
+        check.type='checkbox';check.name=key;check.value=value;
+        check.checked=example.avoid.includes(value);
+        label.append(check);
+        text(label,'span',value[0].toUpperCase()+value.slice(1).replace('_',' '));
+        chips.append(label);
+      }
+      group.append(chips);
+      $('#basic').append(group);
+      continue;
+    }
+    const choices=key==='city'?cities:rule.enum||(rule.type==='boolean'?['true','false']:null);
+    const input=document.createElement(choices?'select':'input');
+    if(choices) for(const item of choices)input.add(new Option(names[item]||item,item));
+    if(rule.type==='integer'){input.type='number';input.min=rule.minimum;input.max=rule.maximum}
+    if(key==='max_unit_paise'){
+      input.type='text';input.inputMode='decimal';
+      input.pattern='[0-9]+([.][0-9]{1,2})?';
+      input.title='Enter rupees with up to two decimal places';
+      input.oninput=()=>input.setCustomValidity(Number(input.value)>rule.maximum/100?'Price exceeds the API limit.':'');
+    }
+    if(key==='restaurant_id')input.pattern='R[0-9]{3}';
+    if(rule.maxLength)input.maxLength=rule.maxLength;
+    input.required=!!param.required;input.name=key;
+    input.value=example[key]??param.schema.default??'';
+    input.placeholder='Optional';
+    const label=document.createElement('label');
+    label.textContent=labels[key]||key;label.append(input);
+    $(key in example?'#basic':'#more').append(label);
+  }
+  current=null;update();
+}
+async function execute(event){
+  event?.preventDefault();
+  if(!form.reportValidity())return;
+  update();
+  const id=++generation;
+  $('#result').className='';
+  $('#result').textContent='Request in progress…';
+  data='Loading…';tab(false);
+  const start=performance.now();
+  try{
+    const res=await fetch(current,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    const body=await res.json();
+    if(id!==generation)return;
+    data=body;
+    if(active[0]==='/health'){
+      const ready=res.ok && body.status==='ready';
+      $('#state').className=ready?'ok':'';
+      $('#state').textContent=ready?'●  Catalogue ready':'Catalogue unavailable';
+    }
+    $('#result').className=res.ok?'':'error';
+    $('#result').textContent=res.status+' · '+Math.round(performance.now()-start)+' ms'+(body.total!=null?' · '+body.total+' matches':'');
+  }catch{
+    if(id!==generation)return;
+    $('#result').className='error';
+    data='Request failed. Check the API and try again.';$('#result').textContent='Unavailable';
+  }
+  tab('preview');
+}
+function copyButton(selector,getValue){
+  const button=$(selector);
+  const label=button.textContent;
+  button.onclick=async()=>{
+    try{await navigator.clipboard.writeText(getValue());button.textContent='Copied'}
+    catch{button.textContent='Copy unavailable'}
+    setTimeout(()=>button.textContent=label,1600);
+  };
+}
+$('#theme').onclick=()=>{
+  const dark=document.body.classList.toggle('dark');
+  $('#theme').textContent=dark?'☀':'☾';
+  $('#theme').setAttribute('aria-pressed',String(dark));
+};
+async function init(){
+  spec=await (await fetch('/openapi.json',{signal:AbortSignal.timeout(10000)})).json();
+  for(const route of routes){
+    const b=document.createElement('button');
+    b.innerHTML='<span class="get">GET</span>';b.append(route[1]);
+    b.onclick=()=>{selectRoute(route);execute()};$('nav').append(b);
+  }
+  $('#response').onclick=()=>tab(false);$('#schema').onclick=()=>tab(true);
+  $('#version').textContent='API v'+spec.info.version;
+  $('#preview').onclick=()=>tab('preview');
+  $('#reset').onclick=()=>{selectRoute(active);execute()};
+  copyButton('#copy',()=>current);
+  copyButton('#jsonCopy',()=>$('#schema').getAttribute('aria-pressed')==='true'?$('pre').textContent:JSON.stringify(data,null,2));
+  const menu=$('#resources');
+  document.addEventListener('click',e=>{if(!menu.contains(e.target))menu.open=false});
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && menu.open){menu.open=false;$('#resources summary').focus()}
+  });
+  form.addEventListener('invalid',e=>{
+    if($('#more').contains(e.target))$('#advanced').open=true;
+  },true);
+  $('#previous').onclick=()=>changePage(-1);
+  $('#next').onclick=()=>changePage(1);
+  form.oninput=event=>{
+    const offset=form.elements.namedItem('offset');
+    if(offset && event.target!==offset)offset.value='0';
+    update();
+  };
+  form.onsubmit=execute;
+  selectRoute(routes[0]);execute();
+  try{
+    const health=await fetch('/health',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if(!health.ok || (await health.json()).status!=='ready')throw Error();
+    $('#state').textContent='●  Catalogue ready';$('#state').className='ok';
+  }catch{$('#state').textContent='Catalogue unavailable'}
+}
+init().catch(()=>{$('#state').textContent='OpenAPI unavailable';$('form').hidden=true;display('Reload this page or open Swagger UI.')});
+</script>
+</html>

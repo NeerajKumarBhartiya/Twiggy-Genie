@@ -9,6 +9,8 @@ ENV PG_VERSION="17.12"
 ENV PG_SHA256="9cf136a703d8ee2f83465c43be4e9e8e7930c82b0bfba13be7e2537be769ac55"
 ENV DOCKER_PG_LLVM_DEPS="llvm22-dev 		clang22"
 ENV PGDATA="/var/lib/postgresql/data"
+# Docker copies this user-owned subdirectory into a new named volume.
+RUN mkdir -p /var/lib/postgresql/data/pgdata && chown 70:70 /var/lib/postgresql/data/pgdata && chmod 0700 /var/lib/postgresql/data/pgdata
 WORKDIR /
 VOLUME ["/var/lib/postgresql/data"]
 EXPOSE 5432/tcp
