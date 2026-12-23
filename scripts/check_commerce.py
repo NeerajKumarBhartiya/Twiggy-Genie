@@ -323,6 +323,45 @@ def main():
             print("PASS: PostgreSQL cart store and concurrent edits")
             for path in ("backend/commerce/app.py", "scripts/cart_api_probe.py"):
                 args += mount(path, "/app/" + path)
+            run(
+                *command,
+                data=b"BEGIN;\n"
+                + Path("backend/commerce/003_preview.sql").read_bytes()
+                + b"\nCOMMIT;\n",
+            )
+            preview_args = args.copy()
+            for path in (
+                "backend/commerce/preview.py",
+                "backend/commerce/preview_store.py",
+                "scripts/preview_store_probe.py",
+            ):
+                preview_args += mount(path, "/app/" + path)
+            subprocess.run(
+                preview_args
+                + [DEV, "python", "-B", "/app/scripts/preview_store_probe.py"],
+                check=True,
+                timeout=180,
+            )
+            print("PASS: Order preview validation")
+            run(
+                *command,
+                data=b"BEGIN;\n"
+                + Path("backend/commerce/004_orders.sql").read_bytes()
+                + b"\nCOMMIT;\n",
+            )
+            order_args = preview_args.copy()
+            for path in (
+                "backend/commerce/order_store.py",
+                "scripts/order_store_probe.py",
+            ):
+                order_args += mount(path, "/app/" + path)
+            subprocess.run(
+                order_args + [DEV, "python", "-B", "/app/scripts/order_store_probe.py"],
+                check=True,
+                timeout=180,
+            )
+            print("PASS: Transactional placement and replay prevention")
+            args = order_args.copy()
             args += mount(reader, "/run/secrets/reader")
             subprocess.run(
                 args + [DEV, "python", "-B", "/app/scripts/cart_api_probe.py"],
@@ -330,6 +369,15 @@ def main():
                 timeout=180,
             )
             print("PASS: Authenticated cart HTTP routes")
+            args += mount(
+                "scripts/order_api_probe.py", "/app/scripts/order_api_probe.py"
+            )
+            subprocess.run(
+                args + [DEV, "python", "-B", "/app/scripts/order_api_probe.py"],
+                check=True,
+                timeout=180,
+            )
+            print("PASS: Authenticated order preview and placement HTTP routes")
         finally:
             for kind in ("container", "volume", "network"):
                 args = (
