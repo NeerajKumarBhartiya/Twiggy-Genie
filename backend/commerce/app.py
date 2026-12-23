@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
@@ -19,6 +20,7 @@ from backend.commerce.order_store import (
 )
 from backend.commerce.preview import CheckoutLimits
 from backend.commerce.preview_store import OrderPreview, issue_preview
+from backend.commerce.tracking_store import OrderState, order_state
 
 app = create_app()
 
@@ -43,7 +45,11 @@ def checkout_errors():
         raise unauthorized() from None
     except CartViolation as exc:
         reason = str(exc)
-        status = 404 if reason in {"unknown_dish", "item_not_in_cart"} else 409
+        status = (
+            404
+            if reason in {"unknown_dish", "item_not_in_cart", "order_not_found"}
+            else 409
+        )
         raise HTTPException(status_code=status, detail=reason) from None
 
 
@@ -86,3 +92,21 @@ def submit_order(
     """Only PLACED means an order exists. Ask again before submitting a second ID."""
     with checkout_errors():
         return place_order(token, request)
+
+
+@app.get("/api/orders/{order_id}")
+def track_order(
+    order_id: UUID, token: Annotated[str, Depends(commerce_token)]
+) -> OrderState:
+    """Return the current delivery stage of an owned order."""
+    with checkout_errors():
+        return order_state(token, order_id)
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel_order(
+    order_id: UUID, token: Annotated[str, Depends(commerce_token)]
+) -> OrderState:
+    """Cancel an owned order before preparation begins."""
+    with checkout_errors():
+        return order_state(token, order_id, cancel=True)

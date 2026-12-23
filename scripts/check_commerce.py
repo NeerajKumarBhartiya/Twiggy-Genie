@@ -362,6 +362,11 @@ def main():
             )
             print("PASS: Transactional placement and replay prevention")
             args = order_args.copy()
+            for path in (
+                "backend/commerce/lifecycle.py",
+                "backend/commerce/tracking_store.py",
+            ):
+                args += mount(path, "/app/" + path)
             args += mount(reader, "/run/secrets/reader")
             subprocess.run(
                 args + [DEV, "python", "-B", "/app/scripts/cart_api_probe.py"],
@@ -378,6 +383,53 @@ def main():
                 timeout=180,
             )
             print("PASS: Authenticated order preview and placement HTTP routes")
+            run(
+                *command,
+                data=b"BEGIN;\n"
+                + Path("backend/commerce/005_tracking.sql").read_bytes()
+                + b"\nCOMMIT;\n",
+            )
+            tracking_args = order_args.copy()
+            for path in (
+                "backend/commerce/lifecycle.py",
+                "backend/commerce/tracking_store.py",
+                "scripts/tracking_store_probe.py",
+            ):
+                tracking_args += mount(path, "/app/" + path)
+            subprocess.run(
+                tracking_args
+                + [DEV, "python", "-B", "/app/scripts/tracking_store_probe.py"],
+                check=True,
+                timeout=180,
+            )
+            print("PASS: Order tracking, ownership and concurrent cancellation")
+            run(
+                *command,
+                data=b"""
+                BEGIN;
+                DO $$
+                DECLARE target uuid;
+                BEGIN
+                    SELECT id INTO STRICT target FROM commerce.orders WHERE status='PLACED' LIMIT 1;
+                    UPDATE commerce.orders SET placed_at=clock_timestamp()-interval '60 seconds' WHERE id=target;
+                    UPDATE commerce.orders SET status='CANCELLED' WHERE id=target;
+                    IF FOUND THEN RAISE EXCEPTION 'Late cancellation accepted'; END IF;
+                END;
+                $$;
+                ROLLBACK;
+            """,
+            )
+            print("PASS: Database rejected late cancellation")
+            tracking_args += mount(
+                "scripts/tracking_api_probe.py", "/app/scripts/tracking_api_probe.py"
+            )
+            subprocess.run(
+                tracking_args
+                + [DEV, "python", "-B", "/app/scripts/tracking_api_probe.py"],
+                check=True,
+                timeout=180,
+            )
+            print("PASS: Authenticated order tracking and cancellation HTTP routes")
         finally:
             for kind in ("container", "volume", "network"):
                 args = (
