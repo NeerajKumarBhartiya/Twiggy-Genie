@@ -14,7 +14,7 @@ from pathlib import Path
 
 DEV = os.getenv(
     "TWIGGY_TEST_DEV",
-    "sha256:9b4130f587790846091c0713350db0a865f2efe76542990b5937d84611b5b9e4",
+    "sha256:2bd70f499e198a2ddab998dcf70c71ae506028b96d6c2bbf4ceaa4cfcf945e2e",
 )
 DB = os.getenv(
     "TWIGGY_TEST_DB",
@@ -430,6 +430,17 @@ def main():
                 timeout=180,
             )
             print("PASS: Authenticated order tracking and cancellation HTTP routes")
+            mcp_args = tracking_args.copy() + reader_mount
+            mcp_args += mount(
+                "backend/commerce/gateway.py", "/app/backend/commerce/gateway.py"
+            )
+            mcp_args += mount("scripts/mcp_probe.py", "/app/scripts/mcp_probe.py")
+            subprocess.run(
+                mcp_args + [DEV, "python", "-B", "/app/scripts/mcp_probe.py"],
+                check=True,
+                timeout=120,
+            )
+            print("PASS: Authenticated MCP integration")
         finally:
             for kind in ("container", "volume", "network"):
                 args = (

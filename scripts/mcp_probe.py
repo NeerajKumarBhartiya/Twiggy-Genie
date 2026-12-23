@@ -1,0 +1,541 @@
+"""Exercise real HTTP and SDK clients against the disposable commerce database."""
+
+import asyncio
+import secrets
+from importlib.metadata import version
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+import httpx
+import httpx2
+import uvicorn
+from mcp import Client
+
+from backend.commerce.gateway import app
+
+BASE = "http://127.0.0.1:8765"
+
+
+class Bearer(httpx2.Auth):
+    def __init__(self, token):
+        self.token = token
+
+    def auth_flow(self, request):
+        request.headers["Authorization"] = "Bearer " + self.token
+        yield request
+
+
+async def wire_checkout(http):
+    """Use JSON-RPC directly to catch discrepancies hidden by SDK adapters."""
+    issued = await http.post(
+        "/api/eval/token",
+        json={
+            "city": "Bengaluru",
+            "diet": "jain",
+            "allergens": ["peanut"],
+            "budget": 500,
+        },
+    )
+    assert issued.status_code == 200
+    token = issued.json()["token"]
+    headers = {
+        "Authorization": "Bearer " + token,
+        "Accept": "application/json, text/event-stream",
+    }
+    seq = 0
+
+    async def rpc(method, params):
+        nonlocal seq
+        seq += 1
+        response = await http.post(
+            "/mcp",
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": seq, "method": method, "params": params},
+        )
+        assert response.status_code == 200, (method, response.status_code)
+        assert response.headers.get("cache-control") == "no-store"
+        assert token not in response.text
+        body = response.json()
+        assert (
+            body.get("jsonrpc") == "2.0" and body.get("id") == seq and "result" in body
+        ), method
+        return body["result"]
+
+    protocol = "2025-11-25"
+    hello = await rpc(
+        "initialize",
+        {
+            "protocolVersion": protocol,
+            "capabilities": {},
+            "clientInfo": {"name": "commerce-probe", "version": "1.0"},
+        },
+    )
+    assert hello["protocolVersion"] == protocol and "tools" in hello["capabilities"]
+    headers["MCP-Protocol-Version"] = protocol
+    ready = await http.post(
+        "/mcp",
+        headers=headers,
+        json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+    )
+    assert ready.status_code == 202, ready.status_code
+    tools = (await rpc("tools/list", {}))["tools"]
+    names = {tool["name"] for tool in tools}
+    assert len(names) == len(tools) == 8
+    used = set()
+
+    async def call(name, **arguments):
+        result = await rpc("tools/call", {"name": name, "arguments": arguments})
+        assert not result.get("isError") and "structuredContent" in result, name
+        used.add(name)
+        return result["structuredContent"]
+
+    found = await call("search_restaurants", max_unit_paise=35000)
+    assert found["items"]
+    rid = found["items"][0]["restaurant_id"]
+    menu = await call("get_menu", restaurant_id=rid, max_unit_paise=35000)
+    dish = menu["items"][0]
+    assert (
+        dish["restaurant_id"] == rid
+        and dish["jain_friendly"]
+        and "peanut" not in dish["allergens"]
+    )
+    cart = await call("view_cart")
+    assert not cart["quantities"]
+    edit = await call(
+        "add_to_cart",
+        dish_id=dish["id"],
+        quantity=1,
+        expected_revision=cart["revision"],
+    )
+    assert edit["ok"] and edit["cart"]["quantities"] == {dish["id"]: 1}
+    preview = await call("preview_order", max_total_paise=50000)
+    assert (
+        preview["status"] == "PREVIEW"
+        and preview["quote"]["totals"]["total_paise"] <= 50000
+    )
+    # The simulated user accepts only the displayed single-item quote.
+    lines = [
+        line
+        for delivery in preview["quote"]["deliveries"]
+        for line in delivery["items"]
+    ]
+    assert (
+        len(lines) == 1
+        and lines[0]["dish_id"] == dish["id"]
+        and lines[0]["quantity"] == 1
+    )
+    assert lines[0]["unit_paise"] == dish["price_paise"]
+    placed = await call(
+        "place_order", confirmation_id=preview["confirmation_id"], confirmed=True
+    )
+    assert placed["status"] == "PLACED" and placed["quote"] == preview["quote"]
+    oid = placed["order_id"]
+    current = await call("track_order", order_id=oid)
+    assert current["ok"] and current["order"]["cancellable"]
+    cancelled = await call("cancel_order", order_id=oid)
+    assert cancelled["ok"] and cancelled["order"]["status"] == "CANCELLED"
+    assert (await call("track_order", order_id=oid)) == cancelled
+    assert not (await call("view_cart"))["quantities"]
+    assert used == names
+    print(
+        "PASS: Direct JSON-RPC initialization and all eight tools in one ordering flow"
+    )
+
+
+async def verify(http):
+    async def issue(budget=500):
+        response = await http.post(
+            "/api/eval/token",
+            json={
+                "city": "Bengaluru",
+                "diet": "jain",
+                "allergens": ["peanut"],
+                "budget": budget,
+            },
+        )
+        assert response.status_code == 200
+        return response.json()["token"]
+
+    a, b = await issue(), await issue()
+    assert a != b
+    auth = {"Authorization": "Bearer " + a}
+
+    async def denied(headers):
+        response = await http.post("/mcp", headers=headers, json={})
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == "Bearer"
+        assert response.headers["cache-control"] == "no-store"
+
+    for headers in (
+        {},
+        {"Authorization": "Bearer invalid"},
+        {"Authorization": "Bearer " + secrets.token_urlsafe(32)},
+        {"Authorization": "Basic " + a},
+        list(auth.items()) * 2,
+    ):
+        await denied(headers)
+    print(
+        "PASS: Missing, malformed, unknown, wrong-scheme and duplicate credentials rejected"
+    )
+    edit = await http.patch(
+        "/api/cart",
+        headers=auth,
+        json={
+            "action": "add",
+            "dish_id": "D0005",
+            "quantity": 1,
+            "expected_revision": 0,
+        },
+    )
+    assert edit.status_code == 200
+    assert edit.json()["quantities"] == {"D0005": 1}
+
+    async def read(token, quantities):
+        response = await http.get(
+            "/api/cart", headers={"Authorization": "Bearer " + token}
+        )
+        assert (
+            response.status_code == 200 and response.json()["quantities"] == quantities
+        )
+        async with Client(BASE + "/mcp", auth=Bearer(token)) as client:
+            for _ in range(3):
+                result = await client.call_tool("view_cart", {})
+                assert result.structured_content == response.json(), (
+                    "Unexpected cart owner or contents"
+                )
+                assert token not in str(result)
+
+    await asyncio.gather(read(a, {"D0005": 1}), read(b, {}))
+    print("PASS: Concurrent SDK clients received their own structured cart results")
+    await catalogue(http, a)
+    await edits(http, await issue(), b)
+    await checkout(await issue(3000), await issue(), await issue(3000), await issue())
+    logout = await http.post("/api/auth/logout", headers=auth)
+    assert logout.status_code == 204
+    await denied(auth)
+    await read(b, {})
+    print("PASS: Logout rejected on MCP while the second user remained active")
+
+
+async def verify_tools(client):
+    listing = await client.list_tools()
+    tools = getattr(listing, "tools", listing)
+    expected = {
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "view_cart",
+        "preview_order",
+        "place_order",
+        "track_order",
+        "cancel_order",
+    }
+    assert len(tools) == len(expected) and {tool.name for tool in tools} == expected
+    for tool in tools:
+        schema = tool.model_dump(mode="json", by_alias=True)
+        inputs = schema["inputSchema"]
+        assert inputs["type"] == "object" and schema["outputSchema"]["type"] == "object"
+        assert {"user_id", "token", "authorization", "session_id"}.isdisjoint(
+            inputs.get("properties", {})
+        )
+        if tool.name == "place_order":
+            assert {"confirmation_id", "confirmed"}.issubset(inputs["required"])
+        if tool.name in {"track_order", "cancel_order"}:
+            assert set(inputs["required"]) == {"order_id"}
+    print("PASS: Eight MCP tool names and input/output schema checks")
+
+
+async def tracking(client, outsider, second, order):
+    oid = order["order_id"]
+
+    async def call(connection, name, key=oid):
+        response = await connection.call_tool(name, {"order_id": key})
+        assert response.structured_content is not None, name
+        return response.structured_content
+
+    for name in ("track_order", "cancel_order"):
+        denied = await call(outsider, name)
+        absent = await call(outsider, name, str(uuid4()))
+        assert (
+            denied == absent
+            and not denied["ok"]
+            and denied["reason"] == "order_not_found"
+        )
+        assert denied.get("order") is None
+    state = await call(client, "track_order")
+    assert state["ok"]
+    current = state["order"]
+    assert current["order_id"] == oid and current["quote"] == order["quote"]
+    assert current["status"] in {"PLACED", "ACCEPTED"} and current["cancellable"]
+    assert current["next_change_at"] and not current.get("cancelled_at")
+    assert {
+        "user_id",
+        "delivery_address",
+        "confirmation_digest",
+        "session_digest",
+    }.isdisjoint(current)
+    print("PASS: MCP tracking, quote consistency and cross-account isolation")
+    replies = await asyncio.gather(
+        call(client, "cancel_order"), call(second, "cancel_order")
+    )
+    assert sum(r["ok"] for r in replies) == 1
+    assert next(r for r in replies if not r["ok"])["reason"] == "already_cancelled"
+    stopped = next(r for r in replies if r["ok"])
+    result = stopped["order"]
+    assert result["status"] == "CANCELLED" and result["cancelled_at"]
+    assert not result["cancellable"] and result.get("next_change_at") is None
+    assert (await call(client, "cancel_order"))["reason"] == "already_cancelled"
+    assert (await call(second, "track_order")) == stopped
+    print(
+        "PASS: MCP concurrent cancellation, repeat rejection and persistent cancelled state"
+    )
+
+
+async def checkout(token, other, high, budget):
+    async def invoke(client, name, **params):
+        result = await client.call_tool(name, params)
+        data = result.structured_content
+        assert data is not None, name
+        if name == "place_order":
+            assert params["confirmation_id"] not in str(result)
+            if "extra_confirmation_id" in params:
+                assert params["extra_confirmation_id"] not in str(result)
+        return data
+
+    def sdk(key):
+        return Client(BASE + "/mcp", auth=Bearer(key))
+
+    async def add(client, qty=1, rev=0):
+        reply = await invoke(
+            client, "add_to_cart", dish_id="D0005", quantity=qty, expected_revision=rev
+        )
+        assert reply["ok"]
+
+    async def place(client, preview, confirmed=True, **kwargs):
+        return await invoke(
+            client,
+            "place_order",
+            confirmation_id=preview["confirmation_id"],
+            confirmed=confirmed,
+            **kwargs,
+        )
+
+    async with sdk(token) as client, sdk(other) as outsider:
+        await verify_tools(client)
+        assert (await invoke(client, "preview_order"))["reason"] == "empty_cart"
+        await add(client)
+        await add(outsider)
+        for options, reason in (
+            ({"max_total_paise": 28599}, "total_limit_exceeded"),
+            ({"max_eta_minutes": 0}, "eta_limit_exceeded"),
+        ):
+            assert (await invoke(client, "preview_order", **options))[
+                "reason"
+            ] == reason
+        with patch("backend.commerce.preview_store.PREVIEW_SECONDS", -1):
+            expired = await invoke(client, "preview_order")
+        assert (await place(client, expired))["reason"] == "invalid_confirmation"
+        first = await invoke(client, "preview_order", max_total_paise=28600)
+        assert first["status"] == "PREVIEW" and first["expires_at"]
+        assert first["quote"]["totals"]["total_paise"] == 28600
+        assert (await place(client, first, False))["reason"] == "confirmation_required"
+        assert (await place(outsider, first))["reason"] == "invalid_confirmation"
+        assert (await place(client, {"confirmation_id": secrets.token_urlsafe(32)}))[
+            "reason"
+        ] == "invalid_confirmation"
+        current = await invoke(client, "preview_order")
+        assert (await place(client, first))["reason"] == "invalid_confirmation"
+        await add(client, rev=1)
+        assert (await place(client, current))["reason"] == "stale_confirmation"
+        assert (await invoke(client, "view_cart"))["quantities"] == {"D0005": 2}
+        print(
+            "PASS: MCP checkout limits, declined, expired, foreign, unknown, replaced and stale confirmations"
+        )
+        fresh = await invoke(client, "preview_order")
+        async with sdk(token) as second:
+            results = await asyncio.gather(place(client, fresh), place(second, fresh))
+        assert sorted(r["status"] for r in results) == ["PLACED", "REJECTED"]
+        order = next(r for r in results if r["status"] == "PLACED")
+        assert UUID(order["order_id"]).version == 4 and order["quote"] == fresh["quote"]
+        assert (await place(client, fresh))["status"] == "REJECTED"
+        assert (await invoke(client, "view_cart"))["quantities"] == {}
+        assert (await invoke(outsider, "view_cart"))["quantities"] == {"D0005": 1}
+        async with sdk(token) as peer:
+            await tracking(client, outsider, peer, order)
+        print("PASS: MCP single placement, replay rejection and isolated cart clearing")
+
+    for key, qty in ((high, 7), (budget, 2)):
+        async with sdk(key) as client:
+            await add(client, qty)
+            preview = await invoke(client, "preview_order")
+            totals = preview["quote"]["totals"]
+            assert totals["total_paise"] == 28600 * qty
+            assert totals["requires_extra_confirmation"] == (qty == 7)
+            assert totals["over_budget"] == (qty == 2)
+            pending = await place(client, preview)
+            assert pending[
+                "status"
+            ] == "AWAITING_EXTRA_CONFIRMATION" and not pending.get("order_id")
+            extra = pending["extra_confirmation_id"]
+            assert extra and extra != preview["confirmation_id"]
+            wrong = await place(
+                client, preview, extra_confirmation_id=secrets.token_urlsafe(32)
+            )
+            assert wrong["status"] == "REJECTED"
+            assert (await invoke(client, "view_cart"))["quantities"] == {"D0005": qty}
+            placed = await place(client, preview, extra_confirmation_id=extra)
+            assert placed["status"] == "PLACED" and placed["quote"] == preview["quote"]
+            assert (await place(client, preview, extra_confirmation_id=extra))[
+                "status"
+            ] == "REJECTED"
+    print("PASS: MCP separate high-value and saved-budget challenges")
+
+
+async def edits(http, token, other):
+    auth = {"Authorization": "Bearer " + token}
+
+    async def snapshot():
+        response = await http.get("/api/cart", headers=auth)
+        assert response.status_code == 200
+        return response.json()
+
+    async def change(client, rev, **kw):
+        result = await client.call_tool("add_to_cart", {"expected_revision": rev, **kw})
+        assert result.structured_content is not None, "Missing structured cart result"
+        return result.structured_content
+
+    async with Client(BASE + "/mcp", auth=Bearer(token)) as client:
+        before = await snapshot()
+        assert before["revision"] == 0
+        for dish, reason in (
+            ("D0301", "restaurant_closed"),
+            ("D0010", "allergen_conflict"),
+            ("D0002", "diet_conflict"),
+            ("D9999", "unknown_dish"),
+        ):
+            reply = await change(client, 0, dish_id=dish)
+            assert reply == {"ok": False, "reason": reason, "cart": None}, reason
+            assert await snapshot() == before
+        for params in (
+            {"action": "clear", "dish_id": "D0005"},
+            {"action": "set", "dish_id": "D0005"},
+            {"action": "remove", "quantity": 1, "dish_id": "D0005"},
+            {},
+        ):
+            assert (await change(client, 0, **params))["reason"] == "invalid_edit"
+        assert await snapshot() == before
+        print("PASS: MCP rejected unsafe dishes and invalid edits without cart changes")
+        async with Client(BASE + "/mcp", auth=Bearer(token)) as second:
+            replies = await asyncio.gather(
+                *(change(c, 0, dish_id="D0005") for c in (client, second))
+            )
+        assert sum(r["ok"] for r in replies) == 1
+        assert next(r for r in replies if not r["ok"])["reason"] == "stale_revision"
+        current = await snapshot()
+        assert current == next(r["cart"] for r in replies if r["ok"])
+        assert current["revision"] == 1 and current["quantities"] == {"D0005": 1}
+        assert (await change(client, 1, dish_id="D0005", quantity=99))[
+            "reason"
+        ] == "quantity_limit"
+        assert await snapshot() == current
+        for rev, params, expected in (
+            (1, {"dish_id": "D0005", "action": "set", "quantity": 2}, {"D0005": 2}),
+            (2, {"dish_id": "D0005", "action": "remove"}, {}),
+            (3, {"dish_id": "D0005", "quantity": 3}, {"D0005": 3}),
+            (4, {"action": "clear"}, {}),
+        ):
+            reply = await change(client, rev, **params)
+            assert reply["ok"] and reply["cart"] == await snapshot()
+            assert (
+                reply["cart"]["revision"] == rev + 1
+                and reply["cart"]["quantities"] == expected
+            )
+        untouched = await http.get(
+            "/api/cart", headers={"Authorization": "Bearer " + other}
+        )
+        assert untouched.status_code == 200 and untouched.json() == before
+        print(
+            "PASS: MCP concurrent adds, revision checks, quantity limits, set, remove, clear and isolation"
+        )
+
+
+async def catalogue(http, token):
+    options = {"max_unit_paise": 35000, "max_eta_minutes": 60, "avoid": ["tree_nut"]}
+    expected = []
+    while True:
+        page = await http.post(
+            "/api/commerce/search",
+            headers={"Authorization": "Bearer " + token},
+            json={**options, "limit": 100, "offset": len(expected)},
+        )
+        assert page.status_code == 200
+        body = page.json()
+        expected.extend(body["items"])
+        if len(expected) >= body["total"]:
+            break
+        assert body["items"]
+    assert expected and all(
+        d["jain_friendly"]
+        and d["veg_type"] == "veg"
+        and not {"peanut", "tree_nut"}.intersection(d["allergens"])
+        and d["price_paise"] <= 35000
+        and d["eta_minutes"] <= 60
+        for d in expected
+    )
+    async with Client(BASE + "/mcp", auth=Bearer(token)) as client:
+
+        async def call(name, **params):
+            result = await client.call_tool(name, params)
+            assert result.structured_content is not None, name
+            return result.structured_content
+
+        found = await call("search_restaurants", **options, limit=100)
+        ids = {d["restaurant_id"] for d in expected}
+        assert found["total"] == len(ids) == len(found["items"])
+        assert {r["restaurant_id"] for r in found["items"]} == ids
+        for r in found["items"]:
+            dishes = [d for d in expected if d["restaurant_id"] == r["restaurant_id"]]
+            assert r["matching_dishes"] == len(dishes)
+            assert r["min_price_paise"] == min(d["price_paise"] for d in dishes)
+            assert r["fastest_eta_minutes"] == min(d["eta_minutes"] for d in dishes)
+        first = await call("search_restaurants", **options, limit=1, offset=1)
+        assert first["items"] == found["items"][1:2]
+        rid = found["items"][0]["restaurant_id"]
+        menu = await call("get_menu", restaurant_id=rid, **options, limit=100)
+        assert menu["items"] == [d for d in expected if d["restaurant_id"] == rid]
+        assert menu["total"] == len(menu["items"])
+        assert (
+            await call("get_menu", restaurant_id=rid, **options, limit=2, offset=1)
+        )["items"] == menu["items"][1:3]
+        assert (await call("get_menu", restaurant_id="R999"))["total"] == 0
+        assert (await call("search_restaurants", max_unit_paise=0))["total"] == 0
+        print(
+            "PASS: MCP restaurant grouping, menu parity, dietary filters and pagination"
+        )
+
+
+async def main():
+    assert version("mcp") == "2.4.1"
+    server = uvicorn.Server(
+        uvicorn.Config(
+            app, host="127.0.0.1", port=8765, access_log=False, log_level="warning"
+        )
+    )
+    task = asyncio.create_task(server.serve())
+    try:
+        async with asyncio.timeout(90):
+            while not server.started:
+                if task.done():
+                    await task
+                    raise RuntimeError("Startup failed")
+                await asyncio.sleep(0.05)
+            async with httpx.AsyncClient(base_url=BASE, trust_env=False) as http:
+                await verify(http)
+                await wire_checkout(http)
+    finally:
+        server.should_exit = True
+        await asyncio.wait_for(task, 10)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
