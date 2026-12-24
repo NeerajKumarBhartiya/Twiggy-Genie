@@ -17,6 +17,7 @@ from backend.commerce.search import SearchFilters
 from backend.genie.mcp_search import search
 from backend.genie.planner import MODEL
 from backend.genie.quantity import edit_quantity
+from backend.genie.selection import select_dish, shortlist
 
 BASE = "http://127.0.0.1:8765"
 
@@ -213,6 +214,43 @@ async def verify(http):
     await asyncio.gather(read(a, {"D0005": 1}), read(b, {}))
     print("PASS: Concurrent SDK clients received their own structured cart results")
     await catalogue(http, a)
+    async with Client(BASE + "/mcp", auth=Bearer(await issue())) as picker:
+        constraints = SearchFilters(
+            avoid=["tree_nut"], max_unit_paise=35000, max_eta_minutes=60
+        )
+        response = await picker.call_tool(
+            "search_restaurants", constraints.model_dump(exclude_unset=True)
+        )
+        rid = response.structured_content["items"][0]["restaurant_id"]
+        context = {
+            "session_key": secrets.token_bytes(32),
+            "chat": "demo",
+            "turn": "first",
+        }
+        shown, rows = await shortlist(picker, rid, constraints, **context)
+        assert shown and rows
+        assert all(
+            d["jain_friendly"]
+            and not {"peanut", "tree_nut"}.intersection(d["allergens"])
+            for d in rows
+        )
+        assert (await select_dish(picker, shown, "something nice", **context)).endswith(
+            "?"
+        )
+        assert await select_dish(picker, shown, "the first one", **context) == "added"
+        assert await select_dish(picker, shown, "first", **context) == "refresh"
+        saved = (await picker.call_tool("view_cart", {})).structured_content
+        assert saved["quantities"] == {rows[0]["id"]: 1}
+        edit = await edit_quantity(
+            picker, "make it two", shown_revision=saved["revision"]
+        )
+        assert edit.status == "updated"
+        saved = (await picker.call_tool("view_cart", {})).structured_content
+        assert saved["quantities"] == {rows[0]["id"]: 2}
+        print(
+            "PASS: Genie clarification, selection, replay rejection and quantity update"
+        )
+
     await edits(http, await issue(), b)
     await checkout(await issue(3000), await issue(), await issue(3000), await issue())
     logout = await http.post("/api/auth/logout", headers=auth)
