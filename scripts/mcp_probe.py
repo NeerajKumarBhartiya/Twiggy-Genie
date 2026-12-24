@@ -1,6 +1,7 @@
 """Exercise real HTTP and SDK clients against the disposable commerce database."""
 
 import asyncio
+import json
 import secrets
 from importlib.metadata import version
 from unittest.mock import patch
@@ -12,6 +13,9 @@ import uvicorn
 from mcp import Client
 
 from backend.commerce.gateway import app
+from backend.commerce.search import SearchFilters
+from backend.genie.mcp_search import search
+from backend.genie.planner import MODEL
 
 BASE = "http://127.0.0.1:8765"
 
@@ -490,6 +494,38 @@ async def catalogue(http, token):
             return result.structured_content
 
         found = await call("search_restaurants", **options, limit=100)
+        # Exercise the planner with synthetic model output and a real MCP client.
+        required = SearchFilters(**options)
+
+        def model_response(request):
+            assert token.encode() not in request.content
+            assert request.headers["authorization"] == "Bearer synthetic"
+            function = {"name": "search_restaurants", "arguments": json.dumps(options)}
+            call_data = {"type": "function", "function": function}
+            return httpx.Response(
+                200,
+                json={
+                    "model": MODEL,
+                    "choices": [
+                        {
+                            "finish_reason": "tool_calls",
+                            "message": {"tool_calls": [call_data]},
+                        }
+                    ],
+                },
+            )
+
+        before = await call("view_cart")
+        proposal, actual = await search(
+            client,
+            "No tree nuts, at most 350 rupees per dish, within 60 minutes",
+            required,
+            api_key="synthetic",
+            transport=httpx.MockTransport(model_response),
+        )
+        assert proposal.arguments == options and actual == found and found["items"]
+        assert await call("view_cart") == before
+        print("PASS: Genie authenticated MCP search, profile parity and unchanged cart")
         ids = {d["restaurant_id"] for d in expected}
         assert found["total"] == len(ids) == len(found["items"])
         assert {r["restaurant_id"] for r in found["items"]} == ids

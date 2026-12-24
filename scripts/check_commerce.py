@@ -435,6 +435,9 @@ def main():
                 "backend/commerce/gateway.py", "/app/backend/commerce/gateway.py"
             )
             mcp_args += mount("scripts/mcp_probe.py", "/app/scripts/mcp_probe.py")
+            for module in ("search_plan", "planner", "mcp_search"):
+                path = f"backend/genie/{module}.py"
+                mcp_args += mount(path, "/app/" + path)
             subprocess.run(
                 mcp_args + [DEV, "python", "-B", "/app/scripts/mcp_probe.py"],
                 check=True,
