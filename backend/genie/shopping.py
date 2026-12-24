@@ -1,0 +1,356 @@
+"""Server-side shopping turns for one authenticated MCP client and chat."""
+
+import asyncio
+import secrets
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+
+from backend.commerce.preview import CheckoutLimits, CheckoutQuote
+from backend.commerce.search import SearchFilters
+from backend.genie.approval import NO, YES, Decision
+from backend.genie.conversation import Conversation
+from backend.genie.mcp_search import search
+from backend.genie.quantity import edit_quantity, quantity
+from backend.genie.selection import _read, select_dish, shortlist
+from backend.genie.swap import choose_swap, swap_prompt
+from backend.genie.swap_planner import suggest_swap
+
+
+@dataclass(frozen=True)
+class Reply:
+    turn: str
+    message: str
+    options: tuple = ()
+    cart: dict | None = None
+    quote: dict | None = None
+    order_id: str | None = None
+    status: str | None = None
+    cancellable: bool = False
+    next_change_at: str | None = None
+
+
+def _options(rows):
+    keys = (
+        "id",
+        "name",
+        "restaurant_name",
+        "price_paise",
+        "eta_minutes",
+        "spice_level",
+    )
+    return tuple({key: row[key] for key in keys} for row in rows)
+
+
+class Shopping:
+    """Keep one instance per active chat. The caller owns the client lifetime."""
+
+    def __init__(self, client, *, session_key: bytes, chat: str):
+        if not session_key or not chat:
+            raise ValueError("Missing session or chat")
+        self._client = client
+        self._session = session_key
+        self._chat = chat
+        self._lock = asyncio.Lock()
+        self._last_order = None
+        self._reset()
+
+    def _reset(self):
+        self._turn = secrets.token_urlsafe(20)
+        self._shown = None
+        self._revision = None
+        self._swap = None
+        self._checkout = None
+        self._cancel = None
+        self._menu = None
+
+    def _context(self):
+        return {"session_key": self._session, "chat": self._chat, "turn": self._turn}
+
+    async def find(self, text, required, *, api_key, transport=None):
+        """Offer dishes from the first matched restaurant. Never add automatically."""
+        async with self._lock:
+            self._reset()
+            proposal, page = await search(
+                self._client, text, required, api_key=api_key, transport=transport
+            )
+            if not page["items"]:
+                return Reply(
+                    self._turn, "No matches. Which other dish would you like to try?"
+                )
+            restaurant = page["items"][0]["restaurant_id"]
+            filters = SearchFilters.model_validate(proposal.arguments)
+            shown, rows = await shortlist(
+                self._client, restaurant, filters, **self._context()
+            )
+            if not shown:
+                return Reply(
+                    self._turn, "That menu has changed. Would you like to search again?"
+                )
+            options = _options(rows)
+            self._shown = shown
+            return Reply(self._turn, "Which dish would you like to add?", options)
+
+    async def review_cart(self, restaurant, filters):
+        """Resume an authenticated cart using trusted restaurant and search state."""
+        async with self._lock:
+            self._reset()
+            cart = await _read(self._client, "view_cart", {})
+            revision = cart.get("revision")
+            if type(revision) is not int or revision < 0:
+                raise ValueError("Invalid cart revision")
+            self._revision = revision
+            self._menu = (restaurant, filters.model_copy(deep=True))
+            return Reply(self._turn, "Here is your cart.", cart=cart)
+
+    async def _preview(self, revision, limits):
+        guard = Conversation(self._session, self._chat)
+        result = await _read(
+            self._client, "preview_order", limits.model_dump(exclude_none=True)
+        )
+        if result.get("status") != "PREVIEW":
+            return Reply(
+                self._turn, "Checkout unavailable. Please check your cart and limits."
+            )
+        quote = CheckoutQuote.model_validate(result["quote"])
+        if quote.revision != revision or quote.limits != limits:
+            return Reply(self._turn, "Cart or limits changed. Please review your cart.")
+        total = quote.totals.total_paise
+        self._turn = guard.preview(
+            guard.invalidate(),
+            confirmation_id=result["confirmation_id"],
+            expires_at=datetime.fromisoformat(result["expires_at"]),
+            revision=revision,
+            total_paise=total,
+        )
+        self._checkout = (guard, quote)
+        return Reply(
+            self._turn,
+            f"Total ₹{total // 100}.{total % 100:02d}, ETA {quote.eta_minutes} min. Place this order? Reply yes or no.",
+            quote=quote.model_dump(),
+        )
+
+    async def _answer(self, pending, text, context):
+        guard, quote = pending
+        cart = await _read(self._client, "view_cart", {})
+        turn = guard.reply(
+            session_key=context["session_key"],
+            conversation_id=context["chat"],
+            reply_to=context["turn"],
+            text=text,
+            now=datetime.now(UTC),
+            current_revision=cart.get("revision"),
+        )
+        if turn.decision is Decision.DECLINE:
+            return Reply(self._turn, "No order placed.")
+        prompt = turn.claimed
+        if prompt is None:
+            return Reply(self._turn, "No order placed. Please review a fresh preview.")
+        args = {"confirmation_id": prompt.confirmation_id, "confirmed": True}
+        if prompt.extra_confirmation_id:
+            args["extra_confirmation_id"] = prompt.extra_confirmation_id
+        # A lost response must not trigger another placement.
+        result = await _read(self._client, "place_order", args)
+        status = result.get("status")
+        if status == "AWAITING_EXTRA_CONFIRMATION":
+            if CheckoutQuote.model_validate(result["quote"]) != quote:
+                return Reply(
+                    self._turn, "The quote changed. Please request a new preview."
+                )
+            total = quote.totals.total_paise
+            self._turn = guard.challenge(
+                turn,
+                extra_id=result["extra_confirmation_id"],
+                expires_at=datetime.fromisoformat(result["expires_at"]),
+                revision=quote.revision,
+                total_paise=total,
+            )
+            self._checkout = (guard, quote)
+            reason = "above ₹2,000" if total > 200000 else "above your saved budget"
+            return Reply(
+                self._turn,
+                f"₹{total // 100}.{total % 100:02d} is {reason}. Confirm again with a new yes?",
+                quote=quote.model_dump(),
+            )
+        guard.finish(turn)
+        if status == "PLACED" and result.get("order_id"):
+            self._last_order = str(result["order_id"])
+            return Reply(
+                self._turn, "Order placed.", order_id=self._last_order, status="PLACED"
+            )
+        if status == "REJECTED":
+            return Reply(self._turn, "Order rejected. Please request a new preview.")
+        return Reply(
+            self._turn, "Order status unknown. Check orders before trying again."
+        )
+
+    async def _order_update(self, *, ask=False, cancel=False):
+        oid = self._last_order
+        if not oid:
+            return Reply(self._turn, "There is no order to manage in this chat.")
+        tool = "cancel_order" if cancel else "track_order"
+        result = await _read(self._client, tool, {"order_id": oid})
+        state = result.get("order")
+        if (
+            result.get("ok") is not True
+            or not isinstance(state, dict)
+            or state.get("order_id") != oid
+        ):
+            return Reply(
+                self._turn, "I couldn't verify this order. Please track it again."
+            )
+        stage = state.get("status")
+        labels = {
+            "PLACED": "Order placed.",
+            "ACCEPTED": "The restaurant accepted your order.",
+            "PREPARING": "Your food is being prepared.",
+            "OUT_FOR_DELIVERY": "Your order is out for delivery.",
+            "DELIVERED": "Order delivered.",
+            "CANCELLED": "Order cancelled.",
+        }
+        if stage not in labels or (cancel and stage != "CANCELLED"):
+            return Reply(self._turn, "Please check the order status again.")
+        allowed = stage in {"PLACED", "ACCEPTED"} and state.get("cancellable") is True
+        message = labels[stage]
+        if ask and allowed:
+            self._cancel = oid
+            message = f"Cancel your latest order ending in {oid[-6:]}? Reply yes or no."
+        elif ask and stage != "CANCELLED":
+            message += " Cancellation is closed."
+        return Reply(
+            self._turn,
+            message,
+            order_id=oid,
+            status=stage,
+            cancellable=allowed,
+            next_change_at=state.get("next_change_at"),
+        )
+
+    async def follow(
+        self,
+        text,
+        *,
+        turn,
+        session_key,
+        chat,
+        api_key=None,
+        transport=None,
+        limits=None,
+    ):
+        """Consume a displayed choice once. Never retry a write after a timeout."""
+        async with self._lock:
+            if (turn, session_key, chat) != (self._turn, self._session, self._chat):
+                return Reply("", "Please return to the latest message.")
+            shown, revision, context = self._shown, self._revision, self._context()
+            cancellation = self._cancel
+            pending = self._checkout
+            menu, swap = self._menu, self._swap
+            self._reset()
+            answer = " ".join(text.casefold().split()).rstrip(".!?।")
+            if (shown or swap) and answer in NO:
+                return Reply(self._turn, "No changes made to your cart.")
+            if cancellation:
+                if (
+                    cancellation == self._last_order
+                    and " ".join(text.casefold().split()) in YES
+                ):
+                    return await self._order_update(cancel=True)
+                return Reply(self._turn, "I did not send a cancellation request.")
+            if answer in {
+                "track order",
+                "track my order",
+                "where is my order",
+                "order status",
+                "order kahan hai",
+                "mera order kahan hai",
+            }:
+                return await self._order_update()
+            if not pending and answer in {
+                "cancel order",
+                "cancel my order",
+                "order cancel karo",
+                "mera order cancel karo",
+            }:
+                return await self._order_update(ask=True)
+            if pending:
+                return await self._answer(pending, text, context)
+            if (
+                revision is not None
+                and not swap
+                and " ".join(text.casefold().split())
+                in {"checkout", "preview order", "place order", "show total"}
+            ):
+                bounds = limits if limits is not None else CheckoutLimits()
+                eta = menu[1].max_eta_minutes if menu else None
+                if eta is not None and (
+                    bounds.max_eta_minutes is None or bounds.max_eta_minutes > eta
+                ):
+                    bounds = bounds.model_copy(update={"max_eta_minutes": eta})
+                return await self._preview(revision, bounds)
+            if swap:
+                result = await choose_swap(self._client, swap, text, **context)
+                if result.endswith("?"):
+                    if " ".join(text.casefold().split()) in {"yes", "which", "?"}:
+                        self._swap = replace(swap, turn=self._turn)
+                        self._menu = menu
+                        return Reply(self._turn, result)
+                    return Reply(self._turn, "No swap made. Please review your cart.")
+                if result != "swapped":
+                    return Reply(
+                        self._turn, "Please review your cart before swapping again."
+                    )
+                expected = swap.revision + 1
+                message = "Dish replaced. Quantity unchanged."
+            elif shown:
+                result = await select_dish(self._client, shown, text, **context)
+                if result.endswith("?"):
+                    self._shown = replace(shown, turn=self._turn)
+                    return Reply(self._turn, result)
+                if result != "added":
+                    return Reply(
+                        self._turn, "Please check your cart before choosing again."
+                    )
+                menu = (shown.restaurant, shown.filters)
+                expected = shown.revision + 1
+                message = "Dish added."
+            elif revision is not None and quantity(text) is not None:
+                edit = await edit_quantity(self._client, text, shown_revision=revision)
+                if edit.status not in {"updated", "unchanged"}:
+                    return Reply(self._turn, edit.message)
+                expected = revision + int(edit.status == "updated")
+                message = edit.message
+            elif revision is not None and menu:
+                restaurant, filters = menu
+                if api_key:
+                    offer, rows, question, _ = await suggest_swap(
+                        self._client,
+                        restaurant,
+                        filters,
+                        text,
+                        **self._context(),
+                        api_key=api_key,
+                        transport=transport,
+                    )
+                else:
+                    offer, rows, question = await swap_prompt(
+                        self._client, restaurant, filters, text, **self._context()
+                    )
+                if offer and offer.revision != revision:
+                    return Reply(
+                        self._turn, "Your cart changed. Please review it again."
+                    )
+                self._menu = menu
+                self._revision = revision
+                self._swap = offer
+                return Reply(
+                    self._turn,
+                    question or "What would you like to change?",
+                    _options(rows),
+                )
+            else:
+                return Reply(self._turn, "What would you like to change?")
+            cart = await _read(self._client, "view_cart", {})
+            if type(cart.get("revision")) is not int or cart["revision"] != expected:
+                return Reply(self._turn, "Your cart changed. Please review it again.")
+            self._menu = menu
+            self._revision = expected
+            return Reply(self._turn, message, cart=cart)

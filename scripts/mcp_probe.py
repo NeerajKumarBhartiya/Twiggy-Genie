@@ -18,6 +18,7 @@ from backend.genie.mcp_search import search
 from backend.genie.planner import MODEL
 from backend.genie.quantity import edit_quantity
 from backend.genie.selection import select_dish, shortlist
+from backend.genie.shopping import Shopping
 from backend.genie.swap import choose_swap, offer_swap
 
 BASE = "http://127.0.0.1:8765"
@@ -215,6 +216,65 @@ async def verify(http):
     await asyncio.gather(read(a, {"D0005": 1}), read(b, {}))
     print("PASS: Concurrent SDK clients received their own structured cart results")
     await catalogue(http, a)
+    async with Client(BASE + "/mcp", auth=Bearer(await issue())) as shopper:
+        filters = SearchFilters(
+            avoid=["tree_nut"], max_unit_paise=35000, max_eta_minutes=60
+        )
+
+        def propose(request):
+            function = {
+                "name": "search_restaurants",
+                "arguments": json.dumps(filters.model_dump(exclude_unset=True)),
+            }
+            reply = {"tool_calls": [{"type": "function", "function": function}]}
+            return httpx.Response(
+                200,
+                json={
+                    "model": MODEL,
+                    "choices": [{"finish_reason": "tool_calls", "message": reply}],
+                },
+            )
+
+        scope = {"chat": "shopping", "session_key": secrets.token_bytes(32)}
+        flow = Shopping(shopper, **scope)
+        choices = await flow.find(
+            "Lunch without tree nuts",
+            filters,
+            api_key="synthetic",
+            transport=httpx.MockTransport(propose),
+        )
+        assert choices.options and choices.message.endswith("?")
+        clarification = await flow.follow("yes", turn=choices.turn, **scope)
+        assert clarification.message.endswith("?")
+        assert clarification.turn != choices.turn
+        assert not (await flow.follow("first", turn=choices.turn, **scope)).turn
+        declined_choice = await flow.follow("no", turn=clarification.turn, **scope)
+        assert declined_choice.turn != clarification.turn
+        assert not (await flow.follow("first", turn=clarification.turn, **scope)).turn
+        assert not (await shopper.call_tool("view_cart", {})).structured_content[
+            "quantities"
+        ]
+        print("PASS: Declined and superseded choices left the cart empty")
+        clarification = await flow.find(
+            "Lunch without tree nuts",
+            filters,
+            api_key="synthetic",
+            transport=httpx.MockTransport(propose),
+        )
+        added = await flow.follow("first", turn=clarification.turn, **scope)
+        selected = choices.options[0]["id"]
+        assert added.cart["quantities"] == {selected: 1}
+        doubled = await flow.follow("make it two", turn=added.turn, **scope)
+        assert doubled.cart["quantities"] == {selected: 2}
+        replay = await flow.follow("make it three", turn=added.turn, **scope)
+        assert not replay.turn
+        assert (
+            await shopper.call_tool("view_cart", {})
+        ).structured_content == doubled.cart
+        print(
+            "PASS: Genie search, clarification, selection, quantity and replay through MCP"
+        )
+
     async with Client(BASE + "/mcp", auth=Bearer(await issue())) as picker:
         constraints = SearchFilters(
             avoid=["tree_nut"], max_unit_paise=35000, max_eta_minutes=60
@@ -254,6 +314,66 @@ async def verify(http):
 
     await edits(http, await issue(), b)
     await checkout(await issue(3000), await issue(), await issue(3000), await issue())
+    for amount, count in ((3000, 1), (3000, 7), (500, 2)):
+        async with Client(BASE + "/mcp", auth=Bearer(await issue(amount))) as buyer:
+            seeded = await buyer.call_tool(
+                "add_to_cart",
+                {"expected_revision": 0, "dish_id": "D0005", "quantity": count},
+            )
+            assert seeded.structured_content["ok"]
+            scope = {"chat": "checkout", "session_key": secrets.token_bytes(32)}
+            shopping = Shopping(buyer, **scope)
+            saved = await shopping.review_cart("R001", SearchFilters())
+            quote = await shopping.follow("checkout", turn=saved.turn, **scope)
+            assert quote.quote["totals"]["total_paise"] == 28600 * count
+            assert "confirmation_id" not in repr(quote)
+            declined = await shopping.follow("no", turn=quote.turn, **scope)
+            assert not declined.order_id
+            saved = await shopping.review_cart("R001", SearchFilters())
+            quote = await shopping.follow("preview order", turn=saved.turn, **scope)
+            answer = await shopping.follow("yes", turn=quote.turn, **scope)
+            if count > 1:
+                assert (
+                    not answer.order_id
+                    and answer.quote == quote.quote
+                    and answer.turn != quote.turn
+                )
+                assert not (
+                    await shopping.follow("yes", turn=quote.turn, **scope)
+                ).order_id
+                answer = await shopping.follow("haan", turn=answer.turn, **scope)
+            assert answer.order_id
+            assert not (await shopping.follow("yes", turn=quote.turn, **scope)).order_id
+            assert not (await buyer.call_tool("view_cart", {})).structured_content[
+                "quantities"
+            ]
+            if count == 1:
+                tracked = await shopping.follow(
+                    "order status", turn=answer.turn, **scope
+                )
+                assert tracked.cancellable and tracked.order_id == answer.order_id
+                prompt = await shopping.follow(
+                    "cancel order", turn=tracked.turn, **scope
+                )
+                declined_cancel = await shopping.follow("no", turn=prompt.turn, **scope)
+                assert not (
+                    await shopping.follow("yes", turn=prompt.turn, **scope)
+                ).turn
+                again = await shopping.follow(
+                    "order cancel karo", turn=declined_cancel.turn, **scope
+                )
+                assert again.cancellable
+                cancelled = await shopping.follow("haan", turn=again.turn, **scope)
+                assert cancelled.status == "CANCELLED" and not cancelled.cancellable
+                final_status = await shopping.follow(
+                    "mera order kahan hai?", turn=cancelled.turn, **scope
+                )
+                assert final_status.status == "CANCELLED"
+                print(
+                    "PASS: Genie order tracking, decline, stale reply and confirmed cancellation"
+                )
+    print("PASS: Genie checkout, decline, second confirmations and replay through MCP")
+
     logout = await http.post("/api/auth/logout", headers=auth)
     assert logout.status_code == 204
     await denied(auth)
@@ -579,6 +699,27 @@ async def edits(http, token, other):
         assert await snapshot() == changed_cart
         assert (await change(client, changed_cart["revision"], action="clear"))["ok"]
         print("PASS: Genie milder swap, quantity preserved and replay rejected")
+        start_swap = await snapshot()
+        assert (
+            await change(client, start_swap["revision"], dish_id="D0005", quantity=2)
+        )["ok"]
+        swap_scope = {"session_key": secrets.token_bytes(32), "chat": "resume"}
+        shopping = Shopping(client, **swap_scope)
+        current_cart = await shopping.review_cart("R001", SearchFilters())
+        suggestions = await shopping.follow(
+            "kuch kam spicy dikhao", turn=current_cart.turn, **swap_scope
+        )
+        assert suggestions.options and await snapshot() == current_cart.cart
+        replacement = await shopping.follow(
+            "first", turn=suggestions.turn, **swap_scope
+        )
+        assert replacement.cart["quantities"] == {suggestions.options[0]["id"]: 2}
+        repeated = await shopping.follow("first", turn=suggestions.turn, **swap_scope)
+        assert not repeated.turn and await snapshot() == replacement.cart
+        assert (await change(client, replacement.cart["revision"], action="clear"))[
+            "ok"
+        ]
+        print("PASS: Shopping conversation swap and replay through MCP")
         untouched = await http.get(
             "/api/cart", headers={"Authorization": "Bearer " + other}
         )

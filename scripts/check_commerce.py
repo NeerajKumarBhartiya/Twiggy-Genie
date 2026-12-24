@@ -442,7 +442,15 @@ def main():
                 "backend/commerce/gateway.py", "/app/backend/commerce/gateway.py"
             )
             mcp_args += mount("scripts/mcp_probe.py", "/app/scripts/mcp_probe.py")
-            for module in ("search_plan", "planner", "mcp_search"):
+            for module in (
+                "search_plan",
+                "planner",
+                "mcp_search",
+                "shopping",
+                "swap_planner",
+                "approval",
+                "conversation",
+            ):
                 path = f"backend/genie/{module}.py"
                 mcp_args += mount(path, "/app/" + path)
             subprocess.run(
