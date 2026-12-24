@@ -18,6 +18,7 @@ from backend.genie.mcp_search import search
 from backend.genie.planner import MODEL
 from backend.genie.quantity import edit_quantity
 from backend.genie.selection import select_dish, shortlist
+from backend.genie.swap import choose_swap, offer_swap
 
 BASE = "http://127.0.0.1:8765"
 
@@ -506,6 +507,78 @@ async def edits(http, token, other):
         assert stale.status == "refresh" and await snapshot() == saved
         assert (await change(client, saved["revision"], action="clear"))["ok"]
         print("PASS: Genie quantity edit and stale revision rejection")
+        original = await snapshot()
+        added = await change(client, original["revision"], dish_id="D0005", quantity=3)
+        assert added["ok"]
+        previous = await snapshot()
+        revision = previous["revision"]
+        for candidate, reason in (
+            ("D0010", "allergen_conflict"),
+            ("D0002", "diet_conflict"),
+            ("D0301", "restaurant_closed"),
+            ("D9999", "unknown_dish"),
+            ("D0005", "invalid_edit"),
+        ):
+            refused = await change(
+                client,
+                revision,
+                action="swap",
+                dish_id="D0005",
+                replacement_id=candidate,
+            )
+            assert refused["ok"] is False and refused["reason"] == reason
+            assert await snapshot() == previous
+        async with Client(BASE + "/mcp", auth=Bearer(token)) as rival:
+            swaps = await asyncio.gather(
+                *(
+                    change(
+                        c, revision, action="swap", dish_id="D0005", replacement_id=d
+                    )
+                    for c, d in ((client, "D0003"), (rival, "D0013"))
+                )
+            )
+        assert sum(s["ok"] for s in swaps) == 1
+        assert next(s for s in swaps if not s["ok"])["reason"] == "stale_revision"
+        after = await snapshot()
+        assert after == next(s for s in swaps if s["ok"])["cart"]
+        assert after["quantities"] in ({"D0003": 3}, {"D0013": 3})
+        assert after["revision"] == revision + 1
+        assert (await change(client, after["revision"], action="clear"))["ok"]
+        print(
+            "PASS: Atomic swap, rejected edits preserved cart and one concurrent winner"
+        )
+        start_cart = await snapshot()
+        assert (
+            await change(client, start_cart["revision"], dish_id="D0005", quantity=3)
+        )["ok"]
+        saved_cart = await snapshot()
+        swap_context = {
+            "session_key": secrets.token_bytes(32),
+            "chat": "demo",
+            "turn": "replace",
+        }
+        offer, alternatives = await offer_swap(
+            client,
+            "R001",
+            SearchFilters(dish="Idli", min_spice=2),
+            "swap the idli for something less spicy",
+            **swap_context,
+        )
+        assert offer and alternatives
+        assert all(
+            row["spice_level"] < 2 and row["price_paise"] <= 28600
+            for row in alternatives
+        )
+        assert (await choose_swap(client, offer, "yes", **swap_context)).endswith("?")
+        assert await snapshot() == saved_cart
+        assert await choose_swap(client, offer, "first", **swap_context) == "swapped"
+        changed_cart = await snapshot()
+        assert changed_cart["quantities"] == {alternatives[0]["id"]: 3}
+        assert changed_cart["revision"] == saved_cart["revision"] + 1
+        assert await choose_swap(client, offer, "first", **swap_context) == "refresh"
+        assert await snapshot() == changed_cart
+        assert (await change(client, changed_cart["revision"], action="clear"))["ok"]
+        print("PASS: Genie milder swap, quantity preserved and replay rejected")
         untouched = await http.get(
             "/api/cart", headers={"Authorization": "Bearer " + other}
         )

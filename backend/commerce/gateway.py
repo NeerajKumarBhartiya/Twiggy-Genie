@@ -175,14 +175,16 @@ async def add_to_cart(
     expected_revision: Annotated[int, Field(strict=True, ge=0, le=9223372036854775807)],
     dish_id: Annotated[str, Field(pattern=r"^D[0-9]{4}$")] | None = None,
     quantity: Annotated[int, Field(strict=True, ge=1, le=99)] | None = None,
-    action: Literal["add", "set", "remove", "clear"] = "add",
+    action: Literal["add", "set", "remove", "clear", "swap"] = "add",
+    replacement_id: Annotated[str, Field(pattern=r"^D[0-9]{4}$")] | None = None,
 ) -> CartResult:
-    """Use the latest view_cart revision. Add defaults to one. Set replaces an existing quantity. Remove takes only a dish ID and clear takes neither ID nor quantity. On stale_revision read the cart again before deciding. Only ok=true means success. Totals exclude checkout fees."""
+    """Use the latest view_cart revision. Add defaults to one. Set replaces an existing quantity. Swap replaces dish_id with replacement_id in one edit, preserves quantity and takes no quantity argument. Remove takes only a dish ID and clear takes neither ID nor quantity. On stale_revision read the cart again before deciding. Only ok=true means success. Totals exclude checkout fees."""
     if action == "add" and quantity is None:
         quantity = 1
     try:
         edit = CartChange(
             action=action,
+            replacement_id=replacement_id,
             dish_id=dish_id,
             quantity=quantity,
             expected_revision=expected_revision,

@@ -38,6 +38,30 @@ class CartRules(unittest.TestCase):
         item = CatalogueItem.model_validate(self.item.model_dump() | changes)
         return quote_cart(self.cart, {"D0001": item}, self.profile, fees_paise=fees)
 
+    def test_swap_preserves_quantity(self):
+        edit = CartEdit(action="swap", dish_id="D0001", replacement_id="D0002")
+        before = {"D0001": 3, "D0003": 2}
+        self.assertEqual(apply_edit(before, edit), {"D0002": 3, "D0003": 2})
+        self.assertEqual(before, {"D0001": 3, "D0003": 2})
+        with self.assertRaisesRegex(CartViolation, "item_not_in_cart"):
+            apply_edit({}, edit)
+        with self.assertRaisesRegex(CartViolation, "replacement_already_in_cart"):
+            apply_edit({"D0001": 3, "D0002": 1}, edit)
+
+    def test_swap_contract(self):
+        valid = {"action": "swap", "dish_id": "D0001", "replacement_id": "D0002"}
+        for change in (
+            {"quantity": 1},
+            {"dish_id": None},
+            {"replacement_id": None},
+            {"replacement_id": "D0001"},
+            {"replacement_id": "bad"},
+            {"action": "remove"},
+            {"action": "add", "quantity": 1},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValidationError):
+                CartEdit.model_validate(valid | change)
+
     def test_edits(self):
         for action, expected in (("add", 5), ("set", 3)):
             edit = CartEdit(action=action, dish_id="D0001", quantity=3)

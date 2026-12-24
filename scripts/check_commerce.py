@@ -431,6 +431,7 @@ def main():
             )
             print("PASS: Authenticated order tracking and cancellation HTTP routes")
             mcp_args = tracking_args.copy() + reader_mount
+            mcp_args += mount("backend/genie/swap.py", "/app/backend/genie/swap.py")
             mcp_args += mount(
                 "backend/genie/selection.py", "/app/backend/genie/selection.py"
             )

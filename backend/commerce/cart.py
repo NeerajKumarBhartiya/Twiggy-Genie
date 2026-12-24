@@ -13,9 +13,11 @@ EXTRA_CONFIRMATION_PAISE = 200_000
 
 class CartEdit(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
-    action: Literal["add", "set", "remove", "clear"]
+    action: Literal["add", "set", "remove", "clear", "swap"]
     dish_id: str | None = Field(default=None, pattern=r"^D[0-9]{4}$")
     quantity: int | None = Field(default=None, ge=1, le=MAX_QUANTITY)
+
+    replacement_id: str | None = Field(default=None, pattern=r"^D[0-9]{4}$")
 
     @model_validator(mode="after")
     def check_action(self):
@@ -23,6 +25,10 @@ class CartEdit(BaseModel):
             raise ValueError("Only clear omits the dish ID")
         if (self.action in ("add", "set")) != (self.quantity is not None):
             raise ValueError("Only add and set require a quantity")
+        if (self.action == "swap") != (self.replacement_id is not None):
+            raise ValueError("Only swap requires a replacement ID")
+        if self.action == "swap" and self.replacement_id == self.dish_id:
+            raise ValueError("Choose a different dish")
         return self
 
 
@@ -51,6 +57,14 @@ def apply_edit(current: dict[str, int], edit: CartEdit) -> dict[str, int]:
         return {}
     if edit.action != "add" and key not in current:
         raise CartViolation("item_not_in_cart")
+    if edit.action == "swap":
+        replacement = edit.replacement_id
+        if replacement is None:
+            raise CartViolation("invalid_edit")
+        if replacement in current:
+            raise CartViolation("replacement_already_in_cart")
+        result[replacement] = result.pop(key)
+        return result
     if edit.action == "remove":
         del result[key]
     else:
