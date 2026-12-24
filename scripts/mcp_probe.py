@@ -16,6 +16,7 @@ from backend.commerce.gateway import app
 from backend.commerce.search import SearchFilters
 from backend.genie.mcp_search import search
 from backend.genie.planner import MODEL
+from backend.genie.quantity import edit_quantity
 
 BASE = "http://127.0.0.1:8765"
 
@@ -454,6 +455,19 @@ async def edits(http, token, other):
                 reply["cart"]["revision"] == rev + 1
                 and reply["cart"]["quantities"] == expected
             )
+        empty = await edit_quantity(client, "make it two", shown_revision=5)
+        assert empty.status == "clarify"
+        added = await change(client, 5, dish_id="D0005")
+        assert added["ok"]
+        rev = added["cart"]["revision"]
+        edit = await edit_quantity(client, "make it two", shown_revision=rev)
+        assert edit.status == "updated"
+        saved = await snapshot()
+        assert saved["quantities"] == {"D0005": 2}
+        stale = await edit_quantity(client, "make it three", shown_revision=rev)
+        assert stale.status == "refresh" and await snapshot() == saved
+        assert (await change(client, saved["revision"], action="clear"))["ok"]
+        print("PASS: Genie quantity edit and stale revision rejection")
         untouched = await http.get(
             "/api/cart", headers={"Authorization": "Bearer " + other}
         )
