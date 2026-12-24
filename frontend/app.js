@@ -101,7 +101,7 @@ function button(label,value) {
   b.onclick=()=>send(value);
 }
 function reply(r) {
-  turn=r.turn;
+  turn=r.needs_search ? null : r.turn;
   ready=!!r.cart && !!turn;
   say(r.message);
   if (!turn) return;

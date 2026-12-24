@@ -33,7 +33,7 @@ def run(*args, data=None, timeout=90):
     return result.stdout.decode("utf8").strip()
 
 
-def main():
+def main(after_mcp=None):
     if not __debug__:
         raise RuntimeError("Run without Python optimization")
     if Path(run("git", "rev-parse", "--show-toplevel")).resolve() != Path.cwd():
@@ -469,6 +469,8 @@ def main():
                 timeout=120,
             )
             print("PASS: Authenticated MCP integration")
+            if after_mcp is not None:
+                after_mcp(mcp_args, DEV, mount)
         finally:
             for kind in ("container", "volume", "network"):
                 args = (

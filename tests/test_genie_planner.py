@@ -88,3 +88,35 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(PlanningError):
             await self.propose("  ")
         self.assertFalse(self.requests)
+
+    async def test_nullable_provider_minimums(self):
+        self.required = SearchFilters()
+        self.function["arguments"] = json.dumps(
+            {"dish": "chicken biryani", "min_rating": None, "min_spice": None}
+        )
+        result = await self.propose("chicken biryani for two")
+        self.assertEqual(result.arguments, {"dish": "chicken biryani"})
+        props = json.loads(self.requests[0].content)["tools"][0]["function"][
+            "parameters"
+        ]["properties"]
+        for key in ("min_rating", "min_spice"):
+            self.assertIn({"type": "null"}, props[key]["anyOf"])
+
+    async def test_null_cannot_remove_required_minimums(self):
+        for key in ("min_rating", "min_spice"):
+            self.required = SearchFilters(**{key: 3})
+            self.function["arguments"] = json.dumps({key: None})
+            with self.assertRaises(PlanningError):
+                await self.propose()
+
+    async def test_invalid_values_still_rejected(self):
+        self.required = SearchFilters()
+        for args in (
+            {"min_spice": False},
+            {"min_rating": 6},
+            {"avoid": None},
+            {"unknown": None},
+        ):
+            self.function["arguments"] = json.dumps(args)
+            with self.assertRaises(PlanningError):
+                await self.propose()

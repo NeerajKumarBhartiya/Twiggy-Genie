@@ -1,6 +1,7 @@
 """Server-side shopping turns for one authenticated MCP client and chat."""
 
 import asyncio
+import re
 import secrets
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -27,6 +28,7 @@ class Reply:
     status: str | None = None
     cancellable: bool = False
     next_change_at: str | None = None
+    needs_search: bool = False
 
 
 def _options(rows):
@@ -71,15 +73,70 @@ class Shopping:
         """Offer dishes from the first matched restaurant. Never add automatically."""
         async with self._lock:
             self._reset()
+            words = " ".join(text.casefold().split()).rstrip(".!?")
+            if quantity(words) is not None:
+                return Reply(
+                    self._turn,
+                    "Which dish should I look for first? You can set the quantity after choosing it.",
+                    needs_search=True,
+                )
+            if re.fullmatch(
+                r"(?:(?:please |can you |could you )?(?:order |suggest |recommend |get |find |show )(?:me )?)?"
+                r"(?:anything|something|whatever)(?: (?:nice|good|tasty|delicious|yummy))?(?: please)?"
+                r"|(?:please )?surprise me|(?:i am|i'm) hungry",
+                words,
+            ):
+                return Reply(
+                    self._turn,
+                    "What dish or cuisine are you in the mood for?",
+                    needs_search=True,
+                )
             proposal, page = await search(
                 self._client, text, required, api_key=api_key, transport=transport
             )
-            if not page["items"]:
+            filters = SearchFilters.model_validate(proposal.arguments)
+            items = page["items"]
+            target = re.search(
+                r"\bfrom\s+([\w &'’.-]+?)(?=,|[?!]|$)", text, re.IGNORECASE
+            )
+            alternative = False
+            if target:
+                requested = " ".join(target[1].casefold().split()).rstrip(".")
+                exact = [
+                    item
+                    for item in items
+                    if item["restaurant_name"].casefold() == requested
+                ]
+                if exact:
+                    items = exact
+                else:
+                    alternative = True
+            if (
+                not items
+                and (filters.dish or filters.cuisine)
+                and not (required.dish or required.cuisine)
+            ):
+                # Relax only the requested dish/category, never safety or cost bounds.
+                args = filters.model_dump(exclude_none=True, exclude_unset=True)
+                args.pop("dish", None)
+                args.pop("cuisine", None)
+                filters = SearchFilters.model_validate(args)
+                candidates = await _read(
+                    self._client, "search_restaurants", {**args, "limit": 100}
+                )
+                items = candidates["items"]
+                alternative = True
+            if not items:
+                if filters.max_unit_paise is not None:
+                    return Reply(
+                        self._turn,
+                        "No matches within your limits. Would you like to change "
+                        "the budget or try a different dish? Use New search to try again.",
+                    )
                 return Reply(
                     self._turn, "No matches. Which other dish would you like to try?"
                 )
-            restaurant = page["items"][0]["restaurant_id"]
-            filters = SearchFilters.model_validate(proposal.arguments)
+            restaurant = items[0]["restaurant_id"]
             shown, rows = await shortlist(
                 self._client, restaurant, filters, **self._context()
             )
@@ -89,6 +146,13 @@ class Shopping:
                 )
             options = _options(rows)
             self._shown = shown
+            if alternative:
+                return Reply(
+                    self._turn,
+                    "No exact match. These are alternatives. Which would you like "
+                    "to add, if any? Say no to skip.",
+                    options,
+                )
             return Reply(self._turn, "Which dish would you like to add?", options)
 
     async def review_cart(self, restaurant, filters):

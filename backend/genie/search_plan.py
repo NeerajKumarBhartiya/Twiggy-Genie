@@ -6,6 +6,10 @@ from backend.commerce.search import SearchFilters
 def search_tool() -> dict:
     schema = SearchFilters.model_json_schema()
     schema["properties"]["avoid"]["uniqueItems"] = True
+    # Some providers emit null instead of omitting optional numeric filters.
+    props = schema["properties"]
+    for field in ("min_rating", "min_spice"):
+        props[field] = {"anyOf": [props[field], {"type": "null"}]}
     return {
         "type": "function",
         "function": {
@@ -23,7 +27,14 @@ def checked_search(name: str, arguments: dict, required: SearchFilters) -> dict:
     """Required constraints come from trusted application state, never the model."""
     if name != "search_restaurants":
         raise ValueError("Unexpected tool")
-    plan = SearchFilters.model_validate(arguments, strict=True)
+    if not isinstance(arguments, dict):
+        raise TypeError("Expected a search object")
+    normalized = {
+        key: value
+        for key, value in arguments.items()
+        if value is not None or key not in ("min_rating", "min_spice")
+    }
+    plan = SearchFilters.model_validate(normalized, strict=True)
     if len(plan.avoid) != len(set(plan.avoid)):
         raise ValueError("Duplicate allergen")
     if not set(required.avoid).issubset(plan.avoid):
