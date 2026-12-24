@@ -1,0 +1,162 @@
+"""Single-worker Genie chat. Serve backend.genie.web:app alongside /mcp."""
+
+import asyncio
+import os
+from contextlib import aclosing
+from contextvars import ContextVar
+from dataclasses import dataclass
+from time import monotonic
+from typing import Literal
+from uuid import UUID
+
+import httpx2
+from fastapi import HTTPException, Request
+from fastapi.responses import StreamingResponse
+from mcp import Client
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
+
+from backend.commerce.auth import digest_token
+from backend.commerce.gateway import app, commerce, valid_session
+from backend.commerce.preview import CheckoutLimits
+from backend.commerce.search import SearchFilters
+from backend.genie.shopping import Shopping
+from backend.genie.tool_stream import TracedClient, stream_turn
+
+__all__ = ["app"]
+
+
+class Message(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    chat: UUID
+    action: Literal["search", "reply"]
+    text: str = Field(min_length=1, max_length=500, strict=True)
+    turn: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{20,64}$")
+    filters: SearchFilters = Field(default_factory=SearchFilters)
+    limits: CheckoutLimits = Field(default_factory=CheckoutLimits)
+
+
+class _Bearer(httpx2.Auth):
+    def __init__(self, token):
+        self._token = token
+
+    def auth_flow(self, request):
+        if request.url.host != "127.0.0.1":
+            raise ValueError("Unexpected MCP host")
+        request.headers["Authorization"] = "Bearer " + self._token
+        yield request
+
+
+_current: ContextVar[Client] = ContextVar("current_mcp")
+
+
+class _RequestClient:
+    async def call_tool(self, name, arguments):
+        return await _current.get().call_tool(name, arguments)
+
+
+@dataclass
+class _Chat:
+    shopping: Shopping
+    touched: float
+    limits: CheckoutLimits
+    busy: bool = False
+
+
+_chats: dict[tuple[bytes, str], _Chat] = {}
+
+
+def _reserve(key, body):
+    now = monotonic()
+    for scope, state in list(_chats.items()):
+        if not state.busy and now - state.touched >= 900:
+            del _chats[scope]
+    scope = (key, str(body.chat))
+    state = _chats.get(scope)
+    if state is None:
+        if body.action != "search":
+            raise HTTPException(409, "Start a new search")
+        if len(_chats) >= 512 or sum(k == key for k, _ in _chats) >= 8:
+            raise HTTPException(429, "Chat limit reached")
+        state = _Chat(
+            Shopping(TracedClient(_RequestClient()), session_key=key, chat=scope[1]),
+            now,
+            body.limits,
+        )
+        _chats[scope] = state
+    if state.busy:
+        raise HTTPException(409, "Wait for the current reply")
+    state.busy = True
+    state.touched = now
+    return state
+
+
+async def _run(state, body, key, token, port):
+    async with asyncio.timeout(50):
+        async with Client(
+            f"http://127.0.0.1:{port}/mcp", auth=_Bearer(token)
+        ) as client:
+            marker = _current.set(client)
+            try:
+                secret = os.environ.get("GROQ_API_KEY", "")
+                if body.action == "search":
+                    state.limits = body.limits
+                    return await state.shopping.find(
+                        body.text, body.filters, api_key=secret
+                    )
+                return await state.shopping.follow(
+                    body.text,
+                    turn=body.turn,
+                    session_key=key,
+                    chat=str(body.chat),
+                    limits=state.limits,
+                    api_key=secret or None,
+                )
+            finally:
+                _current.reset(marker)
+
+
+@commerce.post("/api/genie/chat")
+async def chat(body: Message, request: Request):
+    values = request.headers.getlist("authorization")
+    scheme, _, token = values[0].partition(" ") if len(values) == 1 else ("", "", "")
+    key = digest_token(token)
+    if (
+        scheme.lower() != "bearer"
+        or not key
+        or not await run_in_threadpool(valid_session, token)
+    ):
+        raise HTTPException(
+            401, "Invalid session", headers={"WWW-Authenticate": "Bearer"}
+        )
+    if (body.action == "reply") != (body.turn is not None):
+        raise HTTPException(422, "Invalid reply reference")
+    if body.action == "reply" and body.model_fields_set.intersection(
+        {"filters", "limits"}
+    ):
+        raise HTTPException(422, "Start a new search to change limits")
+    if body.action == "search" and not os.environ.get("GROQ_API_KEY"):
+        raise HTTPException(503, "Search unavailable")
+    port = request.scope["server"][1]
+    state = _reserve(key, body)
+
+    async def events():
+        try:
+            async with aclosing(
+                stream_turn(lambda: _run(state, body, key, token, port))
+            ) as events_iter:
+                async for frame in events_iter:
+                    yield frame
+        finally:
+            state.touched = monotonic()
+            state.busy = False
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

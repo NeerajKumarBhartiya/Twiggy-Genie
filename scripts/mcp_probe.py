@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import secrets
 from importlib.metadata import version
 from unittest.mock import patch
@@ -12,14 +13,14 @@ import httpx2
 import uvicorn
 from mcp import Client
 
-from backend.commerce.gateway import app
 from backend.commerce.search import SearchFilters
 from backend.genie.mcp_search import search
-from backend.genie.planner import MODEL
+from backend.genie.planner import MODEL, SearchProposal
 from backend.genie.quantity import edit_quantity
 from backend.genie.selection import select_dish, shortlist
 from backend.genie.shopping import Shopping
 from backend.genie.swap import choose_swap, offer_swap
+from backend.genie.web import app
 
 BASE = "http://127.0.0.1:8765"
 
@@ -150,6 +151,64 @@ async def wire_checkout(http):
     )
 
 
+async def verify_chat(http, token, other):
+    path = "/api/genie/chat"
+    identity = {"Authorization": "Bearer " + token}
+    chat_id = str(uuid4())
+    initial = {"chat": chat_id, "action": "search", "text": "Jain lunch"}
+    for headers in ({}, list(identity.items()) * 2):
+        denied = await http.post(path, headers=headers, json=initial)
+        assert denied.status_code == 401
+
+    async def send(body):
+        response = await http.post(path, headers=identity, json=body, timeout=20)
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/event-stream")
+        assert response.headers["cache-control"] == "no-store"
+        assert all(
+            secret not in response.text
+            for secret in (token, other, "confirmation_id", "Authorization")
+        )
+        events = [
+            json.loads(line[6:])
+            for line in response.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        assert events and "turn" in events[-1], "Missing final chat reply"
+        assert all(set(e) == {"label", "tool", "state"} for e in events[:-1])
+        return events[-1], [e["tool"] for e in events[:-1] if e["state"] == "started"]
+
+    def follow(reply, text):
+        return {"chat": chat_id, "action": "reply", "turn": reply["turn"], "text": text}
+
+    proposal = SearchProposal({"avoid": ["tree_nut"], "max_unit_paise": 35000}, 10, 5)
+    with (
+        patch.dict(os.environ, {"GROQ_API_KEY": "synthetic"}),
+        patch("backend.genie.mcp_search.plan_search", return_value=proposal),
+    ):
+        shown, tools = await send(initial)
+    assert shown["options"] and tools == ["search_restaurants", "view_cart", "get_menu"]
+    foreign = await http.post(
+        path, headers={"Authorization": "Bearer " + other}, json=follow(shown, "first")
+    )
+    assert foreign.status_code == 409
+    selected, tools = await send(follow(shown, "first"))
+    assert selected["cart"]["quantities"] and tools.count("add_to_cart") == 1
+    stale, tools = await send(follow(shown, "first"))
+    assert not stale["turn"] and not tools
+    preview, tools = await send(follow(selected, "checkout"))
+    assert preview["quote"] and tools == ["preview_order"]
+    declined, tools = await send(follow(preview, "no"))
+    assert not declined["order_id"] and "place_order" not in tools
+    assert (await http.post("/api/auth/logout", headers=identity)).status_code == 204
+    assert (
+        await http.post(path, headers=identity, json=follow(preview, "yes"))
+    ).status_code == 401
+    print(
+        "PASS: Authenticated chat SSE, isolated selection, preview, decline and logout"
+    )
+
+
 async def verify(http):
     async def issue(budget=500):
         response = await http.post(
@@ -165,6 +224,7 @@ async def verify(http):
         return response.json()["token"]
 
     a, b = await issue(), await issue()
+    await verify_chat(http, await issue(), b)
     assert a != b
     auth = {"Authorization": "Bearer " + a}
 

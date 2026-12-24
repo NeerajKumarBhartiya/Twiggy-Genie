@@ -450,6 +450,8 @@ def main():
                 "swap_planner",
                 "approval",
                 "conversation",
+                "tool_stream",
+                "web",
             ):
                 path = f"backend/genie/{module}.py"
                 mcp_args += mount(path, "/app/" + path)
