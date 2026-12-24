@@ -19,8 +19,8 @@ from backend.genie.planner import MODEL, SearchProposal
 from backend.genie.quantity import edit_quantity
 from backend.genie.selection import select_dish, shortlist
 from backend.genie.shopping import Shopping
+from backend.genie.site import app
 from backend.genie.swap import choose_swap, offer_swap
-from backend.genie.web import app
 
 BASE = "http://127.0.0.1:8765"
 
@@ -155,7 +155,13 @@ async def verify_chat(http, token, other):
     path = "/api/genie/chat"
     identity = {"Authorization": "Bearer " + token}
     chat_id = str(uuid4())
-    initial = {"chat": chat_id, "action": "search", "text": "Jain lunch"}
+    bounds = {"max_total_paise": 50000, "max_eta_minutes": 180}
+    initial = {
+        "chat": chat_id,
+        "action": "search",
+        "text": "Jain lunch",
+        "limits": bounds,
+    }
     for headers in ({}, list(identity.items()) * 2):
         denied = await http.post(path, headers=headers, json=initial)
         assert denied.status_code == 401
@@ -200,6 +206,21 @@ async def verify_chat(http, token, other):
     assert preview["quote"] and tools == ["preview_order"]
     declined, tools = await send(follow(preview, "no"))
     assert not declined["order_id"] and "place_order" not in tools
+    resume = {"chat": chat_id, "action": "resume", "text": "checkout"}
+    restored, tools = await send(resume)
+    assert restored["quote"]["limits"] == bounds
+    assert tools == ["view_cart", "preview_order"]
+    with (
+        patch.dict(os.environ, {"GROQ_API_KEY": "synthetic"}),
+        patch("backend.genie.mcp_search.plan_search", return_value=proposal),
+    ):
+        await send({**initial, "limits": {}})
+    resumed, _ = await send({**resume, "limits": {"max_total_paise": 90000}})
+    assert resumed["quote"]["limits"] == bounds
+    for key in bounds:
+        denied_preview, tools = await send({**resume, "limits": {key: 0}})
+        assert not denied_preview["quote"] and "place_order" not in tools
+    print("PASS: Cart limits retained across new search and resume")
     assert (await http.post("/api/auth/logout", headers=identity)).status_code == 204
     assert (
         await http.post(path, headers=identity, json=follow(preview, "yes"))
@@ -892,6 +913,22 @@ async def main():
                     raise RuntimeError("Startup failed")
                 await asyncio.sleep(0.05)
             async with httpx.AsyncClient(base_url=BASE, trust_env=False) as http:
+                home = await http.get("/")
+                assert home.status_code == 200 and "/ui/app.js" in home.text
+                assert (
+                    "frame-ancestors 'none'" in home.headers["content-security-policy"]
+                )
+                for asset, mime in (
+                    ("app.js", "text/javascript"),
+                    ("style.css", "text/css"),
+                    ("bowl.svg", "image/svg+xml"),
+                ):
+                    resource = await http.get("/ui/" + asset)
+                    assert resource.status_code == 200 and resource.content
+                    assert resource.headers["content-type"].startswith(mime)
+                for private in (".env", "web.py", "unknown.js"):
+                    assert (await http.get("/ui/" + private)).status_code == 404
+                print("PASS: Genie frontend assets and route boundaries")
                 await verify(http)
                 await wire_checkout(http)
     finally:

@@ -51,6 +51,7 @@ class Shopping:
         self._session = session_key
         self._chat = chat
         self._lock = asyncio.Lock()
+        self._cart_limits = CheckoutLimits()
         self._last_order = None
         self._reset()
 
@@ -102,7 +103,27 @@ class Shopping:
             self._menu = (restaurant, filters.model_copy(deep=True))
             return Reply(self._turn, "Here is your cart.", cart=cart)
 
+    async def resume_checkout(self, limits: CheckoutLimits):
+        """Read the authenticated cart before issuing a new approval prompt."""
+        async with self._lock:
+            self._reset()
+            cart = await _read(self._client, "view_cart", {})
+            revision = cart.get("revision")
+            if type(revision) is not int or revision < 0:
+                raise ValueError("Invalid cart revision")
+            if not cart.get("quantities") or cart.get("blocked_reason"):
+                return Reply(self._turn, "Check your cart before checkout.")
+            return await self._preview(revision, limits)
+
+    def _bounded(self, requested):
+        """Keep the stricter non-null bounds for this conversation's cart."""
+        bounds = self._cart_limits.model_dump(exclude_none=True)
+        for key, value in requested.model_dump(exclude_none=True).items():
+            bounds[key] = min(value, bounds.get(key, value))
+        return CheckoutLimits(**bounds)
+
     async def _preview(self, revision, limits):
+        limits = self._bounded(limits)
         guard = Conversation(self._session, self._chat)
         result = await _read(
             self._client, "preview_order", limits.model_dump(exclude_none=True)
@@ -173,6 +194,7 @@ class Shopping:
             )
         guard.finish(turn)
         if status == "PLACED" and result.get("order_id"):
+            self._cart_limits = CheckoutLimits()
             self._last_order = str(result["order_id"])
             return Reply(
                 self._turn, "Order placed.", order_id=self._last_order, status="PLACED"
@@ -310,6 +332,10 @@ class Shopping:
                         self._turn, "Please check your cart before choosing again."
                     )
                 menu = (shown.restaurant, shown.filters)
+                self._cart_limits = self._bounded(limits or CheckoutLimits())
+                self._cart_limits = self._bounded(
+                    CheckoutLimits(max_eta_minutes=shown.filters.max_eta_minutes)
+                )
                 expected = shown.revision + 1
                 message = "Dish added."
             elif revision is not None and quantity(text) is not None:

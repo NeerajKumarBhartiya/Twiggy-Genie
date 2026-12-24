@@ -441,6 +441,14 @@ def main():
             mcp_args += mount(
                 "backend/commerce/gateway.py", "/app/backend/commerce/gateway.py"
             )
+            for resource in (
+                "backend/genie/site.py",
+                "frontend/index.html",
+                "frontend/app.js",
+                "frontend/style.css",
+                "frontend/bowl.svg",
+            ):
+                mcp_args += mount(resource, "/app/" + resource)
             mcp_args += mount("scripts/mcp_probe.py", "/app/scripts/mcp_probe.py")
             for module in (
                 "search_plan",

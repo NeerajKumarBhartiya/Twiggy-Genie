@@ -29,7 +29,7 @@ __all__ = ["app"]
 class Message(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     chat: UUID
-    action: Literal["search", "reply"]
+    action: Literal["search", "reply", "resume"]
     text: str = Field(min_length=1, max_length=500, strict=True)
     turn: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{20,64}$")
     filters: SearchFilters = Field(default_factory=SearchFilters)
@@ -74,7 +74,7 @@ def _reserve(key, body):
     scope = (key, str(body.chat))
     state = _chats.get(scope)
     if state is None:
-        if body.action != "search":
+        if body.action == "reply":
             raise HTTPException(409, "Start a new search")
         if len(_chats) >= 512 or sum(k == key for k, _ in _chats) >= 8:
             raise HTTPException(429, "Chat limit reached")
@@ -99,6 +99,9 @@ async def _run(state, body, key, token, port):
             marker = _current.set(client)
             try:
                 secret = os.environ.get("GROQ_API_KEY", "")
+                if body.action == "resume":
+                    state.limits = body.limits
+                    return await state.shopping.resume_checkout(body.limits)
                 if body.action == "search":
                     state.limits = body.limits
                     return await state.shopping.find(
@@ -129,6 +132,10 @@ async def chat(body: Message, request: Request):
         raise HTTPException(
             401, "Invalid session", headers={"WWW-Authenticate": "Bearer"}
         )
+    if body.action == "resume" and (
+        body.text != "checkout" or "filters" in body.model_fields_set
+    ):
+        raise HTTPException(422, "Expected a cart preview request")
     if (body.action == "reply") != (body.turn is not None):
         raise HTTPException(422, "Invalid reply reference")
     if body.action == "reply" and body.model_fields_set.intersection(

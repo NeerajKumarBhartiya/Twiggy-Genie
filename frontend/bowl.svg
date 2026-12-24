@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 240">
+<defs>
+<linearGradient id="b"><stop stop-color="#a62c17"/><stop offset=".7" stop-color="#f46628"/><stop offset="1" stop-color="#ff9341"/></linearGradient>
+<path id="leaf" d="M0 0Q-21-28 16-39Q24-12 0 0" fill="#46703a"/>
+<g id="cube"><rect width="36" height="32" fill="#ae4219" rx="7"/><rect width="35" height="23" fill="#ffae34" rx="6"/><path d="M4 10l6-6h17" fill="none" stroke="#ffe192" stroke-width="4"/></g>
+<g id="star" fill="#cd4716"><path d="M0-14Q1 0 11 0Q1 1 0 14Q-1 0-11 0Q-1-1 0-14"/></g>
+</defs>
+<ellipse cx="157" cy="210" rx="106" ry="11" fill="#bb5118" opacity=".18"/>
+<use href="#star" x="45" y="89"/><use href="#star" x="251" y="55"/>
+<path d="M95 115L196 13M119 123L223 22" stroke="#713821" stroke-width="7" stroke-linecap="round"/>
+<path d="M43 121Q62 217 152 216Q238 217 261 121" fill="url(#b)"/>
+<ellipse cx="152" cy="119" rx="110" ry="45" fill="#fff7ce" stroke="#f78a41" stroke-width="5"/>
+<ellipse cx="152" cy="119" rx="99" ry="36" fill="#cb4714"/>
+<use href="#leaf" transform="translate(125 114) rotate(-48) scale(1.6)"/><use href="#leaf" transform="translate(128 107) rotate(-10) scale(1.4)"/>
+<use href="#leaf" transform="translate(190 118) rotate(34) scale(1.5)"/>
+<use href="#cube" transform="translate(139 68) rotate(15)"/><use href="#cube" transform="translate(174 88) rotate(-14)"/><use href="#cube" transform="translate(85 98) rotate(16)"/><use href="#cube" transform="translate(123 111) rotate(-12)"/><use href="#cube" transform="translate(173 108) rotate(17)"/>
+<g fill="none" stroke-linecap="round"><path d="M82 130q60 33 122 4M111 133q47 16 82-10M203 126q29-24 28-4" stroke="#ffcb53" stroke-width="6"/>
+<path d="M84 179q16 15 34 17" stroke="#ffa451" stroke-width="5"/>
+<path d="M74 56q-12-8-2-16t1-16M96 52q-11-9-1-17" stroke="white" stroke-width="4"/>
+<path d="M122 95l7-4m21 29 5 4m-44-14 4 3m75-15 5-1m19 15-2 3m-67-32 4 1" stroke="#fff3bf" stroke-width="4"/></g>
+<use href="#leaf" transform="translate(244 193) rotate(48) scale(.9)"/><use href="#leaf" transform="translate(54 190) rotate(-78) scale(.8)"/>
+</svg>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fffaf2">
+<title>Twiggy Genie · Food ordering</title>
+<link rel="stylesheet" href="/ui/style.css">
+<script defer src="/ui/app.js"></script>
+<link rel="icon" type="image/svg+xml" href="/ui/bowl.svg">
+</head>
+<body>
+<header><nav>
+<a href="/" id="logo"><span class="mark">✦</span>Twiggy <i>Genie</i></a>
+<button id="location"><span data-icon="pin"></span><span id="city">Bengaluru</span>⌄</button>
+<button id="account"><span data-icon="user"></span><span id="user">Sign in</span></button>
+<button id="bag" aria-label="Show cart"><span data-icon="bag"></span><b id="count">0</b></button>
+</nav></header>
+<main>
+<section class="room">
+<div class="bar"><strong><span class="dot"></span> Genie chat</strong><button id="reset"><span data-icon="plus"></span> New search</button></div>
+<div id="log" role="log" aria-live="polite">
+<div id="welcome">
+<div class="hero"><div class="eyebrow">YOUR FOOD ASSISTANT</div>
+<h1>What are you<br>craving <em>today?</em></h1>
+<p>Tell me your mood, budget or delivery time.</p>
+<img src="/ui/bowl.svg" alt="" width="295" height="235"></div>
+<div class="sub">Try a suggestion</div><div class="ideas">
+<button data-idea="Find spicy vegetarian dishes under ₹300"><span class="tile">🌶️</span>Spicy &amp; veg<small>Under ₹300</small></button>
+<button data-idea="Show me biryani within 30 minutes"><span class="tile">🍲</span>Biryani in a hurry<small>Within 30 min</small></button>
+<button data-idea="Kuch meetha dikhao, chocolate cake under ₹250"><span class="tile">🍰</span>Kuch meetha<small>Under ₹250</small></button>
+</div></div>
+</div>
+<form id="compose"><textarea id="text" rows="2" maxlength="500" required aria-label="Message Genie" placeholder="Ask Genie for a dish, or describe your cravings…"></textarea>
+<div class="controls"><button type="button" id="prefs"><span data-icon="tune"></span><span id="diet">Vegetarian</span></button>
+<button type="button" id="cap">₹ Set limit</button>
+<button id="send" aria-label="Send message"><span data-icon="arrow"></span></button></div></form>
+<small class="note">Simulated orders · Chat messages may be sent to Groq</small>
+</section>
+<aside id="panel">
+<div class="bar"><strong><span data-icon="bag"></span>Your cart</strong><small id="items">0 items</small><button id="close" aria-label="Close cart">×</button></div>
+<div id="contents"></div>
+<div class="foot"><div class="sum">Subtotal <b id="total">₹0</b></div>
+<button class="primary" id="checkout" disabled>Review order <span data-icon="arrow"></span></button></div>
+<div class="profile"><b>Food preferences</b><button id="edit">Edit</button><p id="summary"></p></div>
+</aside>
+</main>
+<dialog id="modal"><form id="settings">
+<div class="bar"><strong id="title">Your preferences</strong><button type="button" id="dismiss" aria-label="Close">×</button></div>
+<div id="credentials"><label>Email<input id="email" type="email" autocomplete="username"></label>
+<label>Password<input id="password" type="password" maxlength="128" autocomplete="current-password"></label></div>
+<div id="fields">
+<div class="pair"><label>City<select id="cities"></select></label><label>Diet<select id="diets"></select></label></div>
+<label>Default budget (₹)<input id="budget" type="number" min="1" max="1000000"></label>
+<fieldset><legend>Exclude allergens</legend><div id="allergens"></div></fieldset>
+<label id="addressLabel">Delivery address<input id="address" maxlength="500" placeholder="Use a fictional demo address"></label>
+<small>Delivery estimates use simulated city coordinates.</small>
+</div>
+<label id="limitLabel">Maximum order total (₹)<input id="limit" type="number" min="1" max="1000000" placeholder="Leave blank for no fixed limit"><small>Applies to the next search and checkout.</small></label>
+<p id="feedback" role="alert"></p>
+<button class="primary" id="save">Save</button><button id="switch" type="button"></button>
+<button id="logoutSubmit" hidden formnovalidate></button><button type="button" id="logout">Sign out</button>
+</form></dialog>
+</body></html>
