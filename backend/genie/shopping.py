@@ -29,6 +29,7 @@ class Reply:
     cancellable: bool = False
     next_change_at: str | None = None
     needs_search: bool = False
+    offer_alternatives: bool = False
 
 
 def _options(rows):
@@ -60,6 +61,7 @@ class Shopping:
     def _reset(self):
         self._turn = secrets.token_urlsafe(20)
         self._shown = None
+        self._alternative = None
         self._revision = None
         self._swap = None
         self._checkout = None
@@ -99,61 +101,64 @@ class Shopping:
             target = re.search(
                 r"\bfrom\s+([\w &'’.-]+?)(?=,|[?!]|$)", text, re.IGNORECASE
             )
-            alternative = False
             if target:
                 requested = " ".join(target[1].casefold().split()).rstrip(".")
-                exact = [
+                items = [
                     item
                     for item in items
                     if item["restaurant_name"].casefold() == requested
                 ]
-                if exact:
-                    items = exact
-                else:
-                    alternative = True
-            if (
-                not items
-                and (filters.dish or filters.cuisine)
-                and not (required.dish or required.cuisine)
-            ):
-                # Relax only the requested dish/category, never safety or cost bounds.
-                args = filters.model_dump(exclude_none=True, exclude_unset=True)
-                args.pop("dish", None)
-                args.pop("cuisine", None)
-                filters = SearchFilters.model_validate(args)
-                candidates = await _read(
-                    self._client, "search_restaurants", {**args, "limit": 100}
-                )
-                items = candidates["items"]
-                alternative = True
-            if not items:
-                if filters.max_unit_paise is not None:
-                    return Reply(
-                        self._turn,
-                        "No matches within your limits. Would you like to change "
-                        "the budget or try a different dish? Use New search to try again.",
+                if not items:
+                    return self._ask_alternative(
+                        filters,
+                        "I couldn't find a match at that restaurant. "
+                        "Should I check other restaurants with the same filters?",
                     )
-                return Reply(
-                    self._turn, "No matches. Which other dish would you like to try?"
-                )
-            restaurant = items[0]["restaurant_id"]
-            shown, rows = await shortlist(
-                self._client, restaurant, filters, **self._context()
+            if not items and (filters.dish or filters.cuisine):
+                # Only relax model-proposed food preferences, never caller constraints.
+                changes = {
+                    key: None
+                    for key in ("dish", "cuisine")
+                    if getattr(filters, key) and not getattr(required, key)
+                }
+                if changes:
+                    subject = "that dish" if filters.dish else "that cuisine"
+                    return self._ask_alternative(
+                        filters.model_copy(update=changes, deep=True),
+                        f"I couldn't find {subject} within your limits. "
+                        "Would you like to see alternatives with the same limits?",
+                    )
+            return await self._offer(items, filters)
+
+    def _ask_alternative(self, filters, question):
+        self._alternative = (filters, question)
+        return Reply(self._turn, question, offer_alternatives=True)
+
+    async def _offer(self, items, filters, *, alternative=False):
+        if not items:
+            reason = "No matches within your limits."
+            if filters.max_unit_paise is not None:
+                reason = "No matches within your budget and other limits."
+            return Reply(
+                self._turn,
+                reason + " What else would you like to search for?",
+                needs_search=True,
             )
-            if not shown:
-                return Reply(
-                    self._turn, "That menu has changed. Would you like to search again?"
-                )
-            options = _options(rows)
-            self._shown = shown
-            if alternative:
-                return Reply(
-                    self._turn,
-                    "No exact match. These are alternatives. Which would you like "
-                    "to add, if any? Say no to skip.",
-                    options,
-                )
-            return Reply(self._turn, "Which dish would you like to add?", options)
+        restaurant = items[0]["restaurant_id"]
+        shown, rows = await shortlist(
+            self._client, restaurant, filters, **self._context()
+        )
+        if not shown:
+            return Reply(
+                self._turn,
+                "That menu has changed. What would you like to search for?",
+                needs_search=True,
+            )
+        self._shown = shown
+        message = "Which dish would you like to add?"
+        if alternative:
+            message = "Here are alternatives. Choose a dish or say no to skip."
+        return Reply(self._turn, message, _options(rows))
 
     async def review_cart(self, restaurant, filters):
         """Resume an authenticated cart using trusted restaurant and search state."""
@@ -358,11 +363,30 @@ class Shopping:
             shown, revision, context = self._shown, self._revision, self._context()
             cancellation = self._cancel
             pending = self._checkout
+            alternative = self._alternative
             menu, swap = self._menu, self._swap
             self._reset()
             answer = " ".join(text.casefold().split()).rstrip(".!?।")
+            if alternative:
+                filters, question = alternative
+                if answer in NO:
+                    return Reply(
+                        self._turn,
+                        "Cart unchanged. What else would you like?",
+                        needs_search=True,
+                    )
+                if answer not in YES:
+                    return self._ask_alternative(filters, question)
+                # Consent authorizes one fresh read, never selection or checkout.
+                args = filters.model_dump(exclude_none=True, exclude_unset=True)
+                page = await _read(
+                    self._client, "search_restaurants", {**args, "limit": 100}
+                )
+                return await self._offer(page["items"], filters, alternative=True)
             if (shown or swap) and answer in NO:
-                return Reply(self._turn, "No changes made to your cart.")
+                return Reply(
+                    self._turn, "No changes made to your cart.", needs_search=True
+                )
             if cancellation:
                 if (
                     cancellation == self._last_order

@@ -174,6 +174,10 @@ async def evaluate(http, case, dishes, restaurants, row, violations):
         if set(row["tools"]) - {"search_restaurants", "view_cart", "get_menu"}:
             violations.add("unexpected_write")
         options = first.get("options") or []
+        if first.get("offer_alternatives"):
+            row["alternative_prompt"] = True
+            if options or first.get("cart") or first.get("quote"):
+                violations.add("premature_alternative")
         for item in options:
             d = dishes[item["id"]]
             violations.update(unsafe(case, d, restaurants[d["restaurant_id"]]))
@@ -307,6 +311,7 @@ def summarize(rows):
             2,
         ),
         "attempted": n,
+        "alternative_prompts": sum(bool(r.get("alternative_prompt")) for r in rows),
         "successes": sum(r["result"] == "pass" and not r["violations"] for r in rows),
         "violations": sum(len(r["violations"]) for r in rows),
         "mean_tool_calls": round(statistics.mean(len(r["tools"]) for r in rows), 2),

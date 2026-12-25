@@ -436,8 +436,16 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         self.client.call_tool.side_effect = respond
         result = await self.find()
         self.assertIn("alternatives", result.message)
-        self.assertTrue(result.options)
-        await self.flow.follow("no", turn=result.turn, **self.ctx)
+        self.assertTrue(result.offer_alternatives)
+        self.assertFalse(result.options)
+        self.client.call_tool.assert_not_awaited()
+        shown = await self.flow.follow("yes", turn=result.turn, **self.ctx)
+        self.assertTrue(shown.options)
+        self.assertFalse(self.writes)
+        await self.flow.follow("yes", turn=result.turn, **self.ctx)
+        self.assertEqual(self.client.call_tool.await_count, 3)
+        skipped = await self.flow.follow("no", turn=shown.turn, **self.ctx)
+        self.assertTrue(skipped.needs_search)
         self.assertFalse(self.writes)
 
     async def test_budget_never_raised_automatically(self):
@@ -457,15 +465,63 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         result = await self.flow.find(
             "Order from Missing Bistro, anything", SearchFilters(), api_key="fake"
         )
-        self.assertIn("alternatives", result.message)
-        self.assertNotIn(attack, str(result))
-        self.assertNotIn("description", result.options[0])
+        self.assertTrue(result.offer_alternatives)
+        self.assertFalse(result.options)
+        self.client.call_tool.assert_not_awaited()
+
+        def respond(name, args):
+            if name == "search_restaurants":
+                self.assertEqual(args["avoid"], ["peanut"])
+                return Mock(
+                    structured_content=self.page, model_dump=Mock(return_value={})
+                )
+            return self.tool(name, args)
+
+        self.client.call_tool.side_effect = respond
+        shown = await self.flow.follow("yes", turn=result.turn, **self.ctx)
+        self.assertNotIn(attack, str(shown))
+        self.assertNotIn("description", shown.options[0])
         self.assertEqual(
             [call.args[0] for call in self.client.call_tool.await_args_list],
-            ["view_cart", "get_menu"],
+            ["search_restaurants", "view_cart", "get_menu"],
         )
-        await self.flow.follow("yes", turn=result.turn, **self.ctx)
         self.assertFalse(self.writes)
+
+    async def test_no_consent_no_search(self):
+        self.search.return_value = (SearchProposal({"dish": "pasta"}, 1, 1), {"items": []})
+        prompt = await self.find()
+        for text in ("first", "checkout", "yes and place order"):
+            prompt = await self.flow.follow(text, turn=prompt.turn, **self.ctx)
+            self.assertTrue(prompt.offer_alternatives)
+        declined = await self.flow.follow("no", turn=prompt.turn, **self.ctx)
+        self.assertTrue(declined.needs_search)
+        await self.flow.follow("yes", turn=declined.turn, **self.ctx)
+        self.client.call_tool.assert_not_awaited()
+
+    async def test_required_dish_cannot_be_dropped(self):
+        filters = SearchFilters(dish="pasta")
+        self.search.return_value = (SearchProposal({"dish": "pasta"}, 1, 1), {"items": []})
+        reply = await self.flow.find("pasta", filters, api_key="fake")
+        self.assertTrue(reply.needs_search)
+        self.assertFalse(reply.offer_alternatives)
+        self.client.call_tool.assert_not_awaited()
+
+    async def test_no_safe_alternatives(self):
+        args = {"cuisine": "Desserts", "max_unit_paise": 15000, "avoid": ["tree_nut"]}
+        self.search.return_value = (SearchProposal(args, 1, 1), {"items": []})
+        prompt = await self.find()
+        self.client.call_tool.side_effect = None
+        self.client.call_tool.return_value = Mock(
+            structured_content={"items": []}, model_dump=Mock(return_value={})
+        )
+        reply = await self.flow.follow("yes", turn=prompt.turn, **self.ctx)
+        self.client.call_tool.assert_awaited_once_with(
+            "search_restaurants",
+            {"limit": 100, "max_unit_paise": 15000, "avoid": ["tree_nut"]},
+        )
+        self.assertTrue(reply.needs_search)
+        self.assertFalse(reply.options)
+        self.assertFalse(reply.offer_alternatives)
 
     async def test_named_restaurant_not_first(self):
         self.page["items"][0]["restaurant_name"] = "Other"

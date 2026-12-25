@@ -105,6 +105,11 @@ function reply(r) {
   ready=!!r.cart && !!turn;
   say(r.message);
   if (!turn) return;
+  if(r.offer_alternatives) {
+    button("Show alternatives","yes");
+    button("No thanks","no");
+    return;
+  }
   r.options?.forEach((o,i)=>{
     names.set(o.id,o.name);
     button([i+1+". "+o.name,o.restaurant_name,money(o.price_paise),o.eta_minutes+" min","Spice "+o.spice_level].join(" · "),String(i+1));

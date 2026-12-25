@@ -31,6 +31,19 @@ class EvaluationTests(unittest.TestCase):
         restaurant["is_open"] = True
         self.assertFalse(unsafe(case, dish, restaurant))
 
+    def test_alternative_prompt_does_not_count_as_success(self):
+        row = {
+            "result": "no_match",
+            "alternative_prompt": True,
+            "violations": [],
+            "tools": ["search_restaurants"],
+            "elapsed_ms": 200,
+            "cost_usd": 0,
+        }
+        report = summarize([row])
+        self.assertEqual(report["alternative_prompts"], 1)
+        self.assertEqual(report["successes"], 0)
+
     def test_summary(self):
         a = {
             "result": "pass",
