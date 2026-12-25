@@ -607,6 +607,17 @@ async def checkout(token, other, high, budget):
         assert (await invoke(outsider, "view_cart"))["quantities"] == {"D0005": 1}
         async with sdk(token) as peer:
             await tracking(client, outsider, peer, order)
+        path = f"/api/genie/orders/{order['order_id']}/events"
+        async with httpx.AsyncClient(base_url=BASE, trust_env=False) as http:
+            assert (await http.get(path)).status_code == 401
+            for key, event in ((other, "paused"), (token, "status")):
+                response = await http.get(path, headers={"Authorization": "Bearer " + key})
+                assert response.status_code == 200
+                assert response.text.startswith("event: " + event + "\n")
+                assert ("CANCELLED" in response.text) == (key == token)
+                assert order["order_id"] not in response.text
+                assert "quote" not in response.text
+        print("PASS: SSE ownership, minimal payload and cancellation")
         print("PASS: MCP single placement, replay rejection and isolated cart clearing")
 
     for key, qty in ((high, 7), (budget, 2)):

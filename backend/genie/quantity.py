@@ -15,6 +15,14 @@ class EditResult:
 
 def quantity(text: str) -> int | None:
     words = " ".join(text.casefold().split())
+    hindi = {"ek": 1, "do": 2, "teen": 3, "chaar": 4, "paanch": 5}
+    change = re.fullmatch(
+        r"(?:(?:isko|ise|quantity) )?(ek|do|teen|chaar|paanch|[1-9][0-9]?) (?:kar do|kardo)[.!]?",
+        words,
+    )
+    if change:
+        value = change[1]
+        return int(value) if value.isdigit() else hindi[value]
     match = re.fullmatch(
         r"(?:please )?(?:make (?:it|that)|set (?:the )?quantity to) ([a-z]+|[1-9][0-9]?)(?: please)?[.!]?",
         words,

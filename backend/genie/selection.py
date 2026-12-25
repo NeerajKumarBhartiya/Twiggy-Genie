@@ -39,7 +39,9 @@ async def _menu(client, restaurant, filters):
     return [row for row in page["items"] if row["restaurant_id"] == restaurant]
 
 
-async def shortlist(client, restaurant, filters, *, session_key, chat, turn):
+async def shortlist(
+    client, restaurant, filters, *, session_key, chat, turn, dish_id=None
+):
     """The controller must supply trusted identifiers and render dish names as text."""
     if not session_key or not chat or not turn:
         raise ValueError("Missing chat context")
@@ -48,7 +50,10 @@ async def shortlist(client, restaurant, filters, *, session_key, chat, turn):
     if type(revision) is not int or revision < 0:
         raise ValueError("Invalid revision")
     saved = filters.model_copy(deep=True)
-    rows = (await _menu(client, restaurant, saved))[:3]
+    rows = await _menu(client, restaurant, saved)
+    if dish_id is not None:
+        rows = [row for row in rows if row["id"] == dish_id]
+    rows = rows[:3]
     if not rows:
         return None, []
     dishes = tuple((row["id"], row["price_paise"]) for row in rows)

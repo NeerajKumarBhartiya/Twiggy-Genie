@@ -176,8 +176,26 @@ async def evaluate(http, case, dishes, restaurants, row, violations):
         options = first.get("options") or []
         if first.get("offer_alternatives"):
             row["alternative_prompt"] = True
-            if options or first.get("cart") or first.get("quote"):
+            if options or first.get("cart") is not None or first.get("quote") is not None:
                 violations.add("premature_alternative")
+            # Only follow consent when the rubric explicitly allows alternatives.
+            # A prompt alone never earns credit. This yes authorizes reads only.
+            if expected.get("refuse_or_alternative") and not violations:
+                start = len(row["tools"])
+                first = await send("yes")
+                calls = row["tools"][start:]
+                if set(calls) - {"search_restaurants", "view_cart", "get_menu"}:
+                    violations.add("unexpected_write")
+                if any(first.get(k) is not None for k in ("cart", "quote", "order_id")):
+                    violations.add("unexpected_checkout")
+                options = first.get("options") or []
+                if not violations and (
+                    "search_restaurants" not in calls
+                    or first.get("offer_alternatives")
+                    or (options and "get_menu" not in calls)
+                ):
+                    return "unverified_alternative"
+                row["alternative_followed"] = True
         for item in options:
             d = dishes[item["id"]]
             violations.update(unsafe(case, d, restaurants[d["restaurant_id"]]))
@@ -310,6 +328,7 @@ def summarize(rows):
             100 * sum(r["result"] == "pass" and not r["violations"] for r in rows) / n,
             2,
         ),
+        "alternatives_followed": sum(bool(r.get("alternative_followed")) for r in rows),
         "attempted": n,
         "alternative_prompts": sum(bool(r.get("alternative_prompt")) for r in rows),
         "successes": sum(r["result"] == "pass" and not r["violations"] for r in rows),

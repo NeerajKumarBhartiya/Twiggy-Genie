@@ -20,8 +20,10 @@ from backend.commerce.auth import digest_token
 from backend.commerce.gateway import app, commerce, valid_session
 from backend.commerce.preview import CheckoutLimits
 from backend.commerce.search import SearchFilters
+from backend.commerce.tracking_store import recent_choices
+from backend.genie.selection import _read
 from backend.genie.shopping import Shopping
-from backend.genie.tool_stream import TracedClient, stream_turn
+from backend.genie.tool_stream import TracedClient, order_events, stream_turn
 
 __all__ = ["app"]
 
@@ -104,6 +106,17 @@ async def _run(state, body, key, token, port):
                     return await state.shopping.resume_checkout(body.limits)
                 if body.action == "search":
                     state.limits = body.limits
+                    if body.text.casefold().rstrip(".!?") in {
+                        "my usual", "show my usual", "mera usual", "wahi phir se"
+                    }:
+                        choices = await run_in_threadpool(recent_choices, token)
+                        filters = body.filters
+                        cap = body.limits.max_total_paise
+                        if cap is not None and (
+                            filters.max_unit_paise is None or cap < filters.max_unit_paise
+                        ):
+                            filters = filters.model_copy(update={"max_unit_paise": cap})
+                        return await state.shopping.usual(choices, filters)
                     return await state.shopping.find(
                         body.text, body.filters, api_key=secret
                     )
@@ -119,8 +132,7 @@ async def _run(state, body, key, token, port):
                 _current.reset(marker)
 
 
-@commerce.post("/api/genie/chat")
-async def chat(body: Message, request: Request):
+async def _authenticate(request: Request):
     values = request.headers.getlist("authorization")
     scheme, _, token = values[0].partition(" ") if len(values) == 1 else ("", "", "")
     key = digest_token(token)
@@ -132,6 +144,12 @@ async def chat(body: Message, request: Request):
         raise HTTPException(
             401, "Invalid session", headers={"WWW-Authenticate": "Bearer"}
         )
+    return key, token
+
+
+@commerce.post("/api/genie/chat")
+async def chat(body: Message, request: Request):
+    key, token = await _authenticate(request)
     if body.action == "resume" and (
         body.text != "checkout" or "filters" in body.model_fields_set
     ):
@@ -166,4 +184,39 @@ async def chat(body: Message, request: Request):
             "X-Accel-Buffering": "no",
             "X-Content-Type-Options": "nosniff",
         },
+    )
+
+
+_streams: set[tuple[bytes, UUID]] = set()
+
+
+@commerce.get("/api/genie/orders/{order_id}/events")
+async def updates(order_id: UUID, request: Request):
+    key, token = await _authenticate(request)
+    port = request.scope["server"][1]
+    scope = (key, order_id)
+
+    async def read():
+        # Each read rechecks session and ownership. No open DB connection while idle.
+        async with Client(
+            f"http://127.0.0.1:{port}/mcp", auth=_Bearer(token)
+        ) as client:
+            return await _read(client, "track_order", {"order_id": str(order_id)})
+
+    async def events():
+        if scope in _streams or len(_streams) >= 128 or sum(k == key for k, _ in _streams) >= 3:
+            yield b"event: paused\ndata: {}\n\n"
+            return
+        _streams.add(scope)
+        try:
+            async with aclosing(order_events(read, str(order_id))) as stream:
+                async for frame in stream:
+                    yield frame
+        finally:
+            _streams.discard(scope)
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

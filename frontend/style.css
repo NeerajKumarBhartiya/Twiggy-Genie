@@ -56,3 +56,21 @@ button {
   .controls { gap: 4px; }
   .controls button { padding: 6px; font-size: 12px; }
 }
+
+.delivery {
+  margin: 14px 0;
+  padding: 16px;
+  max-width: 480px;
+  background: #f3f8f3;
+  border: 1px solid #d1e5d7;
+  border-radius: 16px;
+  color: #185438;
+}
+.delivery-head { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; }
+.delivery-head small { color: #456451; }
+.delivery-steps { display: flex; gap: 5px; margin: 14px 0 4px; }
+.delivery-steps span { flex: 1; height: 5px; border-radius: 5px; background: #d3e1d5; }
+.delivery-steps .done { background: #25734c; }
+.delivery .action { margin: 10px 6px 0 0; background: white; padding: 8px 12px; }
+.delivery .action:first-of-type { color: #185438; border-color: #92b9a1; }
+#usual { color: var(--orange); margin-top: 10px; }

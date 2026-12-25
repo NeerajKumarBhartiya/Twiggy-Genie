@@ -160,6 +160,27 @@ class Shopping:
             message = "Here are alternatives. Choose a dish or say no to skip."
         return Reply(self._turn, message, _options(rows))
 
+    async def usual(self, choices, filters):
+        """Recheck availability, profile and current prices via the regular MCP menu."""
+        async with self._lock:
+            self._reset()
+            for restaurant, dish in choices[:3]:
+                shown, rows = await shortlist(
+                    self._client, restaurant, filters, dish_id=dish, **self._context()
+                )
+                if shown:
+                    self._shown = shown
+                    return Reply(
+                        self._turn,
+                        "From your past orders, at today’s price. Select the dish to add one.",
+                        _options(rows),
+                    )
+            message = (
+                "Your recent favourites don’t match the current menu or limits."
+                if choices else "I need a delivered order on a signed-in account first."
+            )
+            return Reply(self._turn, message + " What would you like?", needs_search=True)
+
     async def review_cart(self, restaurant, filters):
         """Resume an authenticated cart using trusted restaurant and search state."""
         async with self._lock:
@@ -400,6 +421,8 @@ class Shopping:
                 "where is my order",
                 "order status",
                 "order kahan hai",
+                "order kaha hai",
+                "order ka status batao",
                 "mera order kahan hai",
             }:
                 return await self._order_update()
@@ -415,8 +438,10 @@ class Shopping:
             if (
                 revision is not None
                 and not swap
-                and " ".join(text.casefold().split())
-                in {"checkout", "preview order", "place order", "show total"}
+                and answer in {
+                    "checkout", "preview order", "place order", "show total",
+                    "total dikhao", "bill dikhao", "checkout karo",
+                }
             ):
                 bounds = limits if limits is not None else CheckoutLimits()
                 eta = menu[1].max_eta_minutes if menu else None

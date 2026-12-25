@@ -104,3 +104,40 @@ async def stream_turn(run):
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+async def order_events(read, order_id):
+    """Push only verified status changes. Never send the private order snapshot."""
+    from datetime import UTC, datetime
+
+    stages = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
+    last = None
+    try:
+        async with asyncio.timeout(240):
+            while True:
+                async with asyncio.timeout(15):
+                    data = await read()
+                order = data.get("order") or {}
+                stage = order.get("status")
+                if data.get("ok") is not True or order.get("order_id") != order_id:
+                    raise ValueError
+                if stage == "CANCELLED":
+                    if last not in (None, "PLACED", "ACCEPTED"):
+                        raise ValueError
+                elif stage not in stages or (
+                    last and stages.index(stage) < stages.index(last)
+                ):
+                    raise ValueError
+                if stage != last:
+                    yield _frame("status", {"status": stage})
+                    last = stage
+                else:
+                    yield b": heartbeat\n\n"
+                if stage in ("CANCELLED", "DELIVERED"):
+                    return
+                change = datetime.fromisoformat(order["next_change_at"])
+                delay = (change - datetime.now(UTC)).total_seconds()
+                await asyncio.sleep(max(2, min(15, delay + 0.3)))
+    except Exception:
+        # A dropped stream must never cause a placement or cancellation retry.
+        yield _frame("paused", {})

@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from backend.commerce import identity_store as store
 from backend.commerce.cart import CartViolation
 from backend.commerce.cart_store import InvalidSession
-from backend.commerce.lifecycle import Status, progress
+from backend.commerce.lifecycle import STAGES, Status, progress, rank_choices
 from backend.commerce.preview import CheckoutQuote
 
 
@@ -55,3 +55,19 @@ def order_state(token: str, order_id: UUID, *, cancel: bool = False) -> OrderSta
             next_change_at=state.next_change_at,
             **row,
         )
+
+
+def recent_choices(token: str) -> list[tuple[str, str]]:
+    """Rank dishes by distinct delivered orders, breaking ties by recency."""
+    with store.db_connection() as db:
+        user = store.session_user(db, token)
+        if not user or user["is_evaluation"]:
+            return []
+        rows = db.execute(
+            """SELECT quote FROM commerce.orders
+               WHERE user_id=%s AND cancelled_at IS NULL
+                 AND placed_at <= clock_timestamp() - %s * interval '1 second'
+               ORDER BY placed_at DESC, id DESC LIMIT 20""",
+            (user["id"], STAGES[-1][0]),
+        ).fetchall()
+    return rank_choices(CheckoutQuote.model_validate(row["quote"]) for row in rows)

@@ -51,3 +51,17 @@ def progress(
             return Progress(status, status in {"PLACED", "ACCEPTED"}, boundary)
         status = phase
     return Progress(status, False, None)
+
+
+def rank_choices(quotes):
+    """Count each dish once per order. Newest first breaks ties on equal counts."""
+    counts = {}
+    for quote in quotes:
+        seen = set()
+        for delivery in quote.deliveries:
+            for item in delivery.items:
+                key = (delivery.restaurant_id, item.dish_id)
+                if key not in seen:
+                    counts[key] = counts.get(key, 0) + 1
+                    seen.add(key)
+    return sorted(counts, key=counts.get, reverse=True)[:3]

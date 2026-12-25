@@ -37,6 +37,8 @@ const names=new Map();
 const welcome=$("welcome");
 const say=(text,cls="")=>add($("log"),"div",text,"bubble "+cls);
 function refresh() {
+  $("usual").hidden=!member;
+  $("usual").disabled=busy;
   $("city").textContent=profile.city;
   $("diet").textContent=diets[profile.diet];
   $("user").textContent=member?"Account":"Sign in";
@@ -65,7 +67,10 @@ function refresh() {
   $("checkout").disabled=busy||(!ready && !!turn)||!count||!!cart.blocked_reason;
   for(const id of ["text","reset","account","location","prefs","edit","cap","send"]) $(id).disabled=busy;
 }
+let budgetFor="";
 function reset() {
+  budgetFor="";
+  stopTracking();
   turn="";
   ready=false;
   $("log").replaceChildren(welcome);
@@ -100,6 +105,63 @@ function button(label,value) {
   const b=add($("log"),"button",label,"action");
   b.onclick=()=>send(value);
 }
+const stages=[
+  ["PLACED","Order placed"],["ACCEPTED","Restaurant accepted"],
+  ["PREPARING","Preparing your food"],["OUT_FOR_DELIVERY","Out for delivery"],
+  ["DELIVERED","Delivered"]
+];
+let tracking=null;
+function stopTracking() {
+  if(!tracking) return;
+  tracking.controller.abort();
+  tracking.card.remove();
+  tracking=null;
+}
+function paintOrder(view,stage) {
+  const index=stages.findIndex(([key])=>key===stage);
+  if(index<0 && stage!=="CANCELLED") throw new Error("Unknown stage");
+  view.title.textContent=index<0?"Order cancelled":stages[index][1];
+  view.caption.textContent=index<0?"Cancelled":index===4?"Complete":"Live · "+(index+1)+" of 5";
+  view.steps.hidden=index<0;
+  Array.from(view.steps.children).forEach((step,i)=>step.classList.toggle("done",i<=index));
+  if(index<0 || index>=2) view.cancel.hidden=true;
+  if(index<0 || index===4) view.check.hidden=true;
+}
+async function followOrder(id,stage) {
+  stopTracking();
+  const card=add($("log"),"section","","delivery");
+  const header=add(card,"div","","delivery-head");
+  const title=add(header,"strong"), caption=add(header,"small");
+  title.setAttribute("role","status");
+  const steps=add(card,"div","","delivery-steps");
+  steps.setAttribute("aria-hidden","true");
+  stages.forEach(()=>add(steps,"span"));
+  const check=add(card,"button","Track order","action");
+  const cancel=add(card,"button","Cancel order","action");
+  check.onclick=()=>send("track order");
+  cancel.onclick=()=>send("cancel order");
+  const controller=new AbortController();
+  const view={card,title,caption,steps,check,cancel,controller,id};
+  tracking=view;
+  paintOrder(view,stage);
+  if(check.hidden) return;
+  try {
+    const res=await fetch("/api/genie/orders/"+encodeURIComponent(id)+"/events",{
+      headers:{Authorization:"Bearer "+token,Accept:"text/event-stream"},
+      signal:controller.signal,cache:"no-store",redirect:"error"
+    });
+    if(!res.ok) throw new Error("Tracking unavailable");
+    for await(const {event,data} of frames(res)) {
+      if(tracking!==view) return;
+      if(event!=="status") throw new Error("Tracking paused");
+      paintOrder(view,data.status);
+    }
+    if(!check.hidden) throw new Error("Tracking interrupted");
+  } catch {
+    controller.abort();
+    if(tracking===view) caption.textContent="Paused · tap Track order";
+  }
+}
 function reply(r) {
   turn=r.needs_search ? null : r.turn;
   ready=!!r.cart && !!turn;
@@ -129,14 +191,20 @@ function reply(r) {
     button("No, decline","no");
   } else if(r.message.startsWith("Cancel your latest order")) {
     button("Yes, cancel order","yes"); button("Keep order","no");
-  } else if(r.order_id && !["DELIVERED","CANCELLED"].includes(r.status)) {
-    button("Track order","track order");
-    if(r.cancellable||r.status==="PLACED") button("Cancel order","cancel order");
+  } else if(r.order_id && r.status) {
+    if(tracking?.id===r.order_id && !tracking.controller.signal.aborted) {
+      paintOrder(tracking,r.status);
+      tracking.check.disabled=false;
+      tracking.cancel.disabled=false;
+    } else void followOrder(r.order_id,r.status);
+  } else if(tracking && !r.options?.length && !r.cart) {
+    tracking.check.disabled=false;
+    tracking.cancel.disabled=false;
   }
 }
-async function stream(res,trace) {
+async function* frames(res) {
   const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer="", final=null;
+  let buffer="";
   while(true) {
     const {value,done}=await reader.read();
     if(done) break;
@@ -148,24 +216,35 @@ async function stream(res,trace) {
       const event=frame.match(/^event: *(.+)/m)?.[1];
       if(!event) continue;
       const data=JSON.parse(frame.match(/^data: *(.+)/m)[1]);
+      yield {event,data};
+    }
+  }
+}
+async function stream(res,trace) {
+  let final=null;
+  for await(const {event,data} of frames(res)) {
       if(event==="tool") {
         trace.firstChild.textContent=data.label+" · "+data.state;
         add(trace,"div",data.tool+" · "+data.state);
         $("log").scrollTop=$("log").scrollHeight;
       } else if(event==="reply"&&!final) final=data;
       else throw new Error("stream");
-    }
   }
   if(!final) throw new Error("missing reply");
   trace.firstChild.textContent="Tool activity ("+(trace.childElementCount-1)+" events)";
   trace.open=false;
   reply(final);
+  $("log").scrollTop=$("log").scrollHeight;
 }
 function search(text) {
   const filters={}, limits={};
   const prices = /\b(?:under|below|less\s+than)\s*(₹|rs\.?|inr)?\s*([+-]?[\d.,]+)/gi;
-  for (const m of text.matchAll(prices)) {
-    const after = text.slice(m.index + m[0].length);
+  const normalized=text.replace(
+    /(?:₹|rs\.?|inr)?\s*([+-]?[\d.,]+)\s*(?:rupaye|rupees)?\s*se kam\b/gi,
+    " under ₹$1"
+  );
+  for (const m of normalized.matchAll(prices)) {
+    const after = normalized.slice(m.index + m[0].length);
     if (!m[1] && /^\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)\b/i.test(after)) continue;
     const raw = m[2].replace(/[,.]$/, "");
     const valid = /^(?:\d+|\d{1,3},\d{3}|\d{1,2},\d{2},\d{3})(?:\.\d{1,2})?$/;
@@ -181,10 +260,76 @@ function search(text) {
   if(eta) filters.max_eta_minutes=limits.max_eta_minutes=Number(eta[1]);
   return {chat,action:"search",text,filters,limits};
 }
+function opening(text) {
+  const words=text.toLowerCase().replace(/\s+/g," ").replace(/[\s!.,?।👋]+$/u,"");
+  if(/^(hi+|hello+|hey+|namaste|namaskar|नमस्ते|good morning|good afternoon|good evening)( there| genie| twiggy genie)?$/.test(words)||text==="👋") {
+    const hello=/^(nam|नम)/.test(words)?"Namaste!":"Hi!";
+    if(turn) return {message:hello+" You can continue where you left off."};
+    if(budgetFor) return {message:hello+" What’s your budget in rupees?"};
+    if(Object.keys(cart?.quantities||{}).length)
+      return {message:hello+" Your cart is saved. Review it or tell me what else you’d like."};
+    return {message:hello+" What are you craving today?"};
+  }
+  if(/^(thanks|thank you|thank you so much|shukriya|dhanyavaad|धन्यवाद)$/.test(words))
+    return {message:"You’re welcome!"};
+  if(/^(help|what can you do|how does this work|how are you|kaise ho)$/.test(words))
+    return {message:"I can find food, edit your cart and track simulated orders. Try “spicy veg under ₹300”."};
+  // Leave real selections, quantity changes and confirmations to the server.
+  if(turn) return {query:text};
+  if(budgetFor) {
+    if(/^(cancel|stop|no|nahi|never mind|nevermind)$/.test(words)) {
+      budgetFor="";
+      document.querySelectorAll(".suggestion").forEach(b=>b.disabled=true);
+      return {message:"Okay, I’ve dropped that search. Your cart is unchanged."};
+    }
+    if(words==="checkout" && Object.keys(cart?.quantities||{}).length) {
+      budgetFor="";
+      return {query:text};
+    }
+    const match=words.match(/^(?:(?:around|under|below|max|up to|about|lagbhag) )?(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)(?: ?(?:rupees|rupaye|rs|se kam))?$/);
+    if(!match) return {message:"What’s your limit in rupees? Try ₹300, or say cancel to start over."};
+    const query=budgetFor+" under ₹"+match[1];
+    if(search(query)===null) return {message:"Please enter a valid budget, like ₹300."};
+    budgetFor="";
+    return {query};
+  }
+  if(/^(?:i don['’]?t know,? |not sure,? )?(?:suggest something|surprise me|recommend something|i['’]?m hungry|anything|something|kuch suggest karo|bhook lagi hai|kuch bhi)$/.test(words))
+    return {message:"What sounds good right now — something spicy, something light or a dessert?",
+      choices:["Something spicy","Something light","Dessert"]};
+  if(/^(?:i don['’]?t know|not sure|pata nahi)$/.test(words))
+    return {message:"Let’s start with a flavour. What sounds good?",choices:["Something spicy","Something light","Dessert"]};
+  if(/^(?:i['’]?m on a budget|on a budget|budget mein kuch|something cheap)$/.test(words) ||
+      /(?:on a budget|budget friendly|budget-friendly|budget mein|saste mein)$/.test(words) &&
+      !/[\d₹]/.test(words) && text.length<=440) {
+    budgetFor=words.replace(/(?:,? but )?(?:i['’]?m )?on a budget$/,"").trim()||"Find food";
+    return {message:"What’s your spending limit in rupees?",choices:["₹150","₹250","₹300"]};
+  }
+  return {query:text};
+}
+function localReply(text,result) {
+  welcome.remove();
+  $("text").value="";
+  say(text,"mine");
+  say(result.message);
+  if(result.choices) {
+    document.querySelectorAll(".suggestion").forEach(b=>b.disabled=true);
+    for(const label of result.choices) {
+      const choice=add($("log"),"button",label,"action suggestion");
+      choice.onclick=()=>send(label);
+    }
+  }
+  $("log").scrollTop=$("log").scrollHeight;
+}
 async function send(value) {
   const text=value.trim();
   if(!text||busy) return;
-  if (!turn && search(text) === null) {
+  const result=opening(text);
+  if(result.message) {
+    localReply(text,result);
+    return;
+  }
+  const query=result.query;
+  if (!turn && search(query) === null) {
     welcome.remove();
     say("Please check the amount. Try under ₹299.50.");
     return;
@@ -206,7 +351,7 @@ async function send(value) {
     if (turn) body={chat,action:"reply",text,turn};
     else if (text.toLowerCase()==="checkout" && cart && Object.keys(cart.quantities).length) {
       body={chat,action:"resume",text:"checkout",limits:limit?{max_total_paise:limit}:{}};
-    } else body=search(text);
+    } else body=search(query);
     await stream(await api("genie/chat",body),trace);
   } catch(e) {
     trace.firstChild.textContent="Request interrupted";
@@ -227,6 +372,7 @@ $("text").onkeydown=e=>{
 document.querySelectorAll("[data-idea]").forEach(b=>b.onclick=()=>send(b.dataset.idea));
 $("checkout").onclick=()=>send("checkout");
 $("reset").onclick=reset;
+$("usual").onclick=()=>send("My usual");
 $("bag").onclick=()=>$("panel").classList.add("open");
 $("close").onclick=()=>$("panel").classList.remove("open");
 for(const city of Object.keys(cities)) $("cities").add(new Option(city,city));

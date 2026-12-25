@@ -534,3 +534,32 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.client.call_tool.await_args_list[-1].args[1]["restaurant_id"], "R002"
         )
+
+    async def test_usual_requires_current_menu_and_selection(self):
+        prompt = await self.flow.usual(
+            [("R001", "D9999"), ("R001", "D0001")], SearchFilters(avoid=["peanut"])
+        )
+        self.assertEqual([row["id"] for row in prompt.options], ["D0001"])
+        self.assertEqual(prompt.options[0]["price_paise"], 10000)
+        self.assertFalse(self.writes)
+        self.row["price_paise"] += 1
+        await self.flow.follow("first", turn=prompt.turn, **self.ctx)
+        self.assertFalse(self.writes)
+
+    async def test_usual_empty_history(self):
+        reply = await self.flow.usual([], SearchFilters())
+        self.assertTrue(reply.needs_search)
+        self.client.call_tool.assert_not_awaited()
+
+    async def test_hinglish_edit_and_review(self):
+        first = await self.find()
+        added = await self.flow.follow("first", turn=first.turn, **self.ctx)
+        two = await self.flow.follow("Isko do kar do", turn=added.turn, **self.ctx)
+        self.assertEqual(two.cart["quantities"], {"D0001": 2})
+        one = await self.flow.follow("ek kardo", turn=two.turn, **self.ctx)
+        self.assertEqual(one.cart["quantities"], {"D0001": 1})
+        self.checkout_mock()
+        saved = await self.flow.review_cart("R001", SearchFilters())
+        quote = await self.flow.follow("Bill dikhao", turn=saved.turn, **self.ctx)
+        self.assertIsNotNone(quote.quote)
+        self.assertFalse(self.placements)
