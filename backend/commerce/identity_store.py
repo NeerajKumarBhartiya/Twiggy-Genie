@@ -1,11 +1,12 @@
 """Transactional identity operations. All user-facing reads use authenticated IDs."""
 
 from contextlib import contextmanager
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
 from psycopg.rows import dict_row
+
+from backend.catalogue.database import settings
 
 from .auth import digest_token, new_token
 from .models import UserProfile
@@ -24,11 +25,7 @@ EVAL_LOCATIONS = {
 @contextmanager
 def db_connection():
     with psycopg.connect(
-        host="db",
-        dbname="twiggy",
-        user="commerce_api",
-        password=Path("/run/secrets/commerce").read_text().strip(),
-        connect_timeout=4,
+        **settings("commerce_api"),
         options="-c statement_timeout=4000 -c search_path=pg_catalog",
         row_factory=dict_row,
     ) as conn:

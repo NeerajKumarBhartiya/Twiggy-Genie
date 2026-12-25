@@ -279,6 +279,9 @@ def main(after_mcp=None):
                 args += mount(
                     "backend/commerce/" + file, "/app/backend/commerce/" + file
                 )
+            args += mount(
+                "backend/catalogue/database.py", "/app/backend/catalogue/database.py"
+            )
             args += mount(secret, "/run/secrets/commerce")
             args += mount("scripts/identity_api_probe.py", "/app/identity_api_probe.py")
             args += mount("data/twiggy_genie_v1.zip", "/app/dataset.zip")

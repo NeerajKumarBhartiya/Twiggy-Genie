@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from .database import settings
 from .store import ALLERGENS, SOURCE, marker, search
 
 app = FastAPI(docs_url="/swagger", swagger_ui_parameters={"displayRequestDuration": True},
@@ -71,9 +72,7 @@ class Menu(DishPage):
 def connection():
     import psycopg
     try:
-        password = Path("/run/secrets/reader").read_text().strip()
-        with psycopg.connect(host="db", dbname="twiggy", user="catalogue_reader",
-                             password=password, connect_timeout=4,
+        with psycopg.connect(**settings("catalogue_reader"),
                              options="-c default_transaction_read_only=on -c statement_timeout=4000") as db:
             yield db
     except (psycopg.Error, OSError):
