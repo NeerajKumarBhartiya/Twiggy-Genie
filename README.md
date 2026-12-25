@@ -4,6 +4,17 @@ Order a simulated meal from a browser or an MCP client. Both use the same eight 
 
 [Architecture](ARCHITECTURE.md) · [Deployment](RENDER.md) · [Configuration](.env.example)
 
+## How it works
+
+![The web agent and external assistants share one authenticated MCP gateway. Groq proposes actions and commerce enforces the rules.](docs/diagrams/system.svg)
+
+A customer can change “one paneer dish” to “make it two” without repeating the search. Genie checks which dish the customer meant and whether the cart has changed. Before placement, commerce recalculates the quote and checks the customer’s approval against it.
+
+| Follow a request | Inspect a failure | Operate the service |
+| --- | --- | --- |
+| [Agent decisions](ARCHITECTURE.md#agent-decisions) | [Two tabs editing one cart](ARCHITECTURE.md#concurrent-edits) | [Data model](ARCHITECTURE.md#data-model) |
+| [MCP call sequence](ARCHITECTURE.md#mcp-sequence) | [Expired quotes and budget limits](ARCHITECTURE.md#checkout) | [Deployment](ARCHITECTURE.md#deployment) |
+
 ## Try a conversation
 
 Create a test account in the web app with a unique email and password. Set your city, address, diet, allergens and budget. Sign out and sign back in with those credentials to test cart recovery. Each reviewer can create a separate account. There is no shared password.
@@ -15,6 +26,12 @@ Create a test account in the web app with a unique email and password. Set your 
 5. Track the simulated order. Cancellation is available before preparation starts.
 
 The web app streams tool events and a final reply. It supports quantity edits and selected English and Hinglish requests for milder replacements. Tracking is on demand. Automatic tracking updates, voice, shared carts and preference learning are outside this release.
+
+### When can I cancel?
+
+![The demo accepts an order after 15 seconds and starts preparing it after 60. The database enforces the cancellation cutoff.](docs/diagrams/lifecycle.svg)
+
+The demo clock is accelerated. A delivery estimate of 30 minutes does not give you 30 minutes to cancel. [How tracking works](ARCHITECTURE.md#tracking)
 
 ## Connect an MCP client
 

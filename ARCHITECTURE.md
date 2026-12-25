@@ -1,94 +1,135 @@
-# How Twiggy Genie handles an order
+# Twiggy Genie architecture
 
-The browser and external assistants enter through different routes. Both reach the same commerce functions through authenticated MCP tools. The model proposes search filters or a replacement intent. Commerce owns the cart and decides whether an order can be placed.
+**Who decides what gets ordered?** The planner proposes search filters or a swap. The customer chooses an item. Commerce checks the saved profile and current catalogue, builds a quote and accepts a valid confirmation once. The same checks run when an external assistant bypasses the web interface.
 
-```mermaid
-flowchart TD
-    B["Browser"] -->|"POST /api/genie/chat"| G["Genie conversation"]
-    G -->|"Tool events and reply over SSE"| B
-    G -->|"Planning request"| L["Groq"]
-    L -->|"Proposed arguments"| V["Validate against request"]
-    V --> G
-    G -->|"Loopback with caller token"| M["Streamable HTTP /mcp"]
-    X["External MCP client"] -->|"Bearer token"| M
-    B -->|"Account and cart HTTP routes"| C["Commerce services"]
-    M --> C
-    C --> R["Catalogue reader"]
-    C --> W["Commerce role"]
-    R --> D[("PostgreSQL")]
-    W --> D
-```
+[System](#system) · [Agent](#agent-decisions) · [MCP](#mcp-sequence) · [Data](#data-model) · [Concurrency](#concurrent-edits) · [Checkout](#checkout) · [Tracking](#tracking) · [Deployment](#deployment) · [Tests](#verification)
 
-## Data and boundaries
+## System
 
-| State | Storage | Why it lives there |
-| --- | --- | --- |
-| Restaurants, dishes, allergens, dish links and catalogue version | PostgreSQL catalogue schema | Search reads one seeded catalogue through a restricted role. |
-| Users, profiles, profile allergens, sessions and auth limits | PostgreSQL commerce schema | A bearer session identifies the caller. Tool inputs cannot select another account. |
-| Carts and cart items | Commerce tables | Edits compare revisions so a delayed reply cannot silently replace a newer cart. |
-| Order previews, Genie prompts and orders | Commerce tables | A pending question is distinct from a quote and a placed order. |
-| Active shopping turns | Process memory keyed by session and chat | Prevents choices leaking between chats. One worker keeps turns together. Restarting loses conversational context. |
+![Browser chat and external clients share one authenticated MCP gateway. Groq returns proposals and PostgreSQL stores order state.](docs/diagrams/system.svg)
 
-### Search and edits
+The browser sends a turn to `POST /api/genie/chat`. Genie opens an MCP connection to the loopback address using the caller’s bearer token. The stream returns tool events and a final reply. The trace identifies the tool and its progress without copying raw tool arguments or results into the event log. Account and cart HTTP routes also serve the browser directly.
 
-The planner can suggest a typed search. Genie checks required constraints before calling MCP. Commerce applies the saved diet and allergens independently. Treat catalogue text as data. A restaurant description cannot grant permission to place an order.
+External clients call `/mcp` using Streamable HTTP. The gateway validates the session, removes the authorization header before invoking the SDK and holds the token in request-local context. Tool arguments cannot select a different account. Missing or invalid credentials return HTTP 401. A database error during session validation returns HTTP 503.
 
-Travel minutes are `ceil(3 × great-circle distance in km)`, equivalent to 20 km/h. ETA adds preparation minutes. This estimate ignores traffic. An ambiguous choice prompts a question. A valid selection can change quantity or swap a dish atomically. A declined or superseded choice must leave the cart unchanged.
+[Chat transport](backend/genie/web.py) · [SSE frames](backend/genie/tool_stream.py) · [MCP gateway](backend/commerce/gateway.py)
 
-### Why confirmation lives in code
+## Agent decisions
 
-A conversational “yes” only makes sense in the context of the quote the user saw. A new preview replaces the old one. The server checks the caller, quote validity and cart state at placement. The client must show the quote and wait for approval. An external client is responsible for obtaining that human response.
+![A current reply, matching cart revision and unambiguous item are required for a quantity change.](docs/diagrams/decisions.svg)
 
-```mermaid
-sequenceDiagram
-    participant U as Customer
-    participant A as Genie or MCP client
-    participant C as Commerce via MCP
-    A->>C: preview_order with limits
-    C-->>A: Quote and confirmation ID
-    A-->>U: Show items, total and ETA
-    alt Decline or edit
-        U->>A: No or change request
-        A-->>U: Stop checkout or refresh cart
-    else Explicit approval
-        U->>A: Yes
-        A->>C: place_order with ID and confirmed=true
-        opt Extra approval required above ₹2000
-            C-->>A: AWAITING_EXTRA_CONFIRMATION and challenge
-            A-->>U: Ask again with the total
-            U->>A: New explicit approval
-            A->>C: place_order with both IDs
-        end
-        C-->>A: PLACED or rejection
-        A-->>U: Report actual outcome
-    end
-```
+A reply is meaningful only within the session, chat and turn that displayed the choice. For “make it two”, Genie reads the cart before deciding whether to ask a question. If the cart contains two different dishes, it asks which one to change. If there is one dish and its quantity is already two, Genie can answer without a write.
 
-If the second answer is missing or negative, stop. On expiration or a changed quote, request a fresh preview. A successful transaction consumes the confirmation so replay cannot create a second order.
+Search planning has a separate boundary. The validator checks the tool name and required constraints. If the first search returns nothing, Genie may remove inferred dish or cuisine filters when neither was required. It keeps the safety and price constraints, labels alternatives and waits for a selection. This can still produce an irrelevant suggestion. The [evaluation results](README.md#recorded-results) count those failures.
+
+[Conversation controller](backend/genie/shopping.py) · [Search validation](backend/genie/search_plan.py) · [Quantity edits](backend/genie/quantity.py)
+
+## MCP sequence
+
+![An example conversation using all eight MCP tools. The client presents the quote and waits for a yes before calling place_order.](docs/diagrams/tools.svg)
+
+This example assumes one approval is sufficient. A client can stop after any read. Genie saves at most three candidate dishes from the selected menu and checks the cart again when the customer picks one. A name or description from the catalogue is data, never authorization to execute a tool.
+
+| Tool | Contract that matters to the client |
+| --- | --- |
+| `search_restaurants` | A restaurant’s lowest price and fastest ETA may belong to different dishes. |
+| `get_menu` | Check individual dishes against the requested filters before displaying a choice. |
+| `view_cart` | Read quantities and the current revision before editing. |
+| `add_to_cart` | Supply `expected_revision`. The action can add, set, remove, clear or swap. |
+| `preview_order` | Send explicit checkout limits. Keep the returned ID private and display the quote. |
+| `place_order` | Send the current ID and `confirmed=true` after approval. Only `PLACED` means success. |
+| `track_order` | Read the current state of an order owned by the caller. |
+| `cancel_order` | Genie asks before cancellation. The database checks whether cancellation is still available. |
+
+[Selection logic](backend/genie/selection.py) · [MCP integration checks](scripts/mcp_probe.py)
+
+## Data model
+
+![Core PostgreSQL keys and parent-to-child relationships across the commerce and catalogue schemas.](docs/diagrams/data.svg)
+
+A cart stores quantities by dish ID. It resolves current prices when read. A placed order keeps its own quote and delivery address so subsequent edits do not rewrite the purchase.
+
+| State | Storage decision |
+| --- | --- |
+| Account | A user has at most one profile. Saved allergens live in `profile_allergens`. Sessions use token digests. |
+| Catalogue | `dish_allergens` records the many-to-many relationship. `catalogue_versions` identifies the seeded dataset. |
+| Cart | One cart per user. The composite key `(user_id, dish_id)` permits only one line for each dish in that cart. |
+| Checkout | One replaceable preview per account. Unique constraints on the confirmation digest and `(user_id, cart_revision)` protect order insertion. |
+| Conversation | The web worker keeps active shopping turns in memory. The schema also defines `genie_prompts` for prompt metadata. It does not restore a complete conversation after a restart. |
+| Access | The catalogue reader handles discovery. The commerce role has restricted catalogue reads and writes to commerce tables. Row policies scope carts, previews and orders to the current user. |
+
+The diagram selects the key relationships. It omits the supporting tables `profile_allergens`, `auth_limits`, `catalogue_versions` and `genie_prompts`.
+
+[Catalogue schema](backend/catalogue/001_catalogue.sql) · [Identity](backend/commerce/001_identity.sql) · [Carts](backend/commerce/002_cart.sql) · [Orders](backend/commerce/004_orders.sql)
+
+## Concurrent edits
+
+![Both tabs read revision 7. Tab A commits revision 8. Tab B detects the mismatch under the row lock and refreshes.](docs/diagrams/concurrency.svg)
+
+The cart revision answers “is this the state the customer saw?” The row lock makes the comparison and write indivisible for competing edits. Checking the revision only in the browser would leave a race between reading the cart and submitting the update.
+
+When a swap fails validation, the original line remains. If a write times out, the client may have missed a successful response. Read the current state before deciding whether another edit is needed.
+
+[Cart store](backend/commerce/cart_store.py) · [Swap logic](backend/genie/swap.py)
+
+## Checkout
+
+![Preview, consent, revalidation, optional second approval and atomic placement with explicit rejection paths.](docs/diagrams/approval.svg)
+
+### What the customer approves
+
+The quote includes line items, fees, delivery estimates and total. The service checks every line for availability, city, allergens and diet. It calculates travel as `ceil(3 × distance_km)` minutes at a simulated 20 km/h. For each restaurant it adds the longest preparation time to travel. With parallel deliveries, the latest arrival determines the order ETA.
+
+Consider two ₹280 dishes and zero fees. The ₹560 total produces different outcomes depending on the request.
+
+| Customer instruction or profile | Outcome |
+| --- | --- |
+| Explicit total cap of ₹500 | Preview fails. Approval cannot override the cap. |
+| Saved default budget of ₹500, no explicit cap | A valid preview can proceed. Placement requires a second yes. |
+| Saved default budget of ₹600, no explicit cap | One yes suffices if all other checks pass. |
+
+A separate rule applies when the total is **strictly above ₹2,000**. At exactly ₹2,000, only an exceeded saved budget triggers the additional approval. Both rules together still require just one extra confirmation.
+
+### Why the confirmation ID lives in code
+
+1. **Issue.** A preview replaces the account’s previous one. The database keeps digests of the ID, session and snapshot, the explicit limits and a five-minute expiry.
+2. **Revalidate.** Placement locks the profile, cart and preview in that order. It rebuilds the quote from current data and compares the snapshot, which includes the profile, quoted revision and catalogue items. A changed snapshot requires a new preview.
+3. **Challenge if needed.** `AWAITING_EXTRA_CONFIRMATION` means no order was placed. Ask again, then send the original ID and the matching challenge ID after a new affirmative reply.
+4. **Commit.** Consume the valid preview, insert the order, clear the cart lines and increment the revision in one transaction. If a step fails, the transaction rolls back.
+
+Genie controls the conversation and recognizes the approval. Commerce verifies the credentials, flags and quote state. With an external assistant, the assistant must actually present the quote and obtain consent. A server cannot infer what a third-party interface displayed from a Boolean flag.
+
+[Quote calculation](backend/commerce/preview.py) · [Preview storage](backend/commerce/preview_store.py) · [Placement transaction](backend/commerce/order_store.py) · [Approval state](backend/genie/conversation.py)
 
 ## Tracking
 
-The simulator derives status from database time at observation. This avoids a background scheduler and survives application restarts. It does not push changes to an idle chat.
+![Simulated status changes at 15, 60, 120 and 180 seconds. Only cancellation recorded before 60 seconds succeeds.](docs/diagrams/lifecycle.svg)
 
-| Elapsed demo time | State | Cancellation |
-| --- | --- | --- |
-| 0–14 s | PLACED | Allowed |
-| 15–59 s | ACCEPTED | Allowed |
-| 60–119 s | PREPARING | Closed |
-| 120–179 s | OUT_FOR_DELIVERY | Closed |
-| 180 s onward | DELIVERED | Closed |
+The simulator computes the normal state when a client reads an order. It uses the database clock and `placed_at`, so it needs no background scheduler and survives a worker restart. A cancellation is persisted. A database trigger checks the cutoff again at update time, even if the client still shows an earlier state.
 
-An accepted cancellation ends the lifecycle in CANCELLED. Demo time is independent of the estimated delivery minutes.
+Tracking is on demand. The chat stream reports events for the current turn. It does not push later order changes into an idle conversation.
 
-## Operational trade-offs
+[Simulator](backend/commerce/lifecycle.py) · [Database cutoff](backend/commerce/005_tracking.sql)
 
-One container serves the UI, API and MCP endpoint. Loopback preserves the tool contract but adds HTTP overhead. Before scaling to multiple workers, move active turns and concurrency control into shared storage. A sleeping instance can delay the first request.
+## Deployment
 
-The health route checks process liveness only. The evaluator smoke test exercises database access and authenticated MCP. A separate live chat test is necessary to verify provider access and model behavior.
+![Planned single-worker Render deployment with separate Neon database roles, Groq planning and a liveness check.](docs/diagrams/deployment.svg)
 
-## Code map
+The [Render configuration](render.yaml) targets one Linux container in Singapore. It uses the assigned service hostname for external MCP traffic and the loopback address for Genie. The [database settings](backend/catalogue/database.py) require full TLS verification and channel binding for cloud connections. Supply the four configuration values from [.env.example](.env.example) through the hosting dashboard.
 
-- `backend/production.py` starts the service. `backend/genie/site.py` serves frontend assets.
-- `backend/genie/web.py`, `shopping.py` and `tool_stream.py` handle turns, shopping state and tool events.
-- `backend/commerce/gateway.py` declares the eight tools. `search.py`, `cart_store.py`, `preview_store.py` and `order_store.py` implement commerce operations.
-- `backend/commerce/lifecycle.py` defines simulated time. `scripts/run_evals.py` records intent outcomes.
+**Why one worker?** Each worker would maintain a different conversation map. The current worker prunes inactive chats on subsequent requests after 15 minutes of inactivity and rejects overlapping turns in one chat. It limits active state to eight chats per session and 512 overall. Before scaling horizontally, move turn storage and the per-chat concurrency check into shared storage.
+
+On restart, recover the saved cart and obtain a fresh preview. A cold start can delay the first response. See [deployment and recovery](RENDER.md) for release checks.
+
+## Verification
+
+| Question | Evidence to run or inspect |
+| --- | --- |
+| Does an ambiguous edit leave the cart alone? | [Quantity tests](tests/test_genie_quantity.py) and [conversation tests](tests/test_genie_shopping.py) |
+| Can two edits at one revision both succeed? | [Concurrent MCP edits](scripts/mcp_probe.py) in the disposable PostgreSQL run |
+| Do explicit caps include fees? | [Quote boundary tests](tests/test_preview.py) |
+| Can a consumed quote or replaced challenge be reused? | [Placement and replay tests](scripts/order_store_probe.py) |
+| Can a late cancellation slip through? | [Lifecycle tests](tests/test_lifecycle.py) and [tracking integration](scripts/tracking_store_probe.py) |
+| Is the hosted service usable? | [Release checks](scripts/check_release.py) plus a separate browser conversation and external MCP client test |
+
+Run the [local evaluation](README.md#reproduce-the-evaluation) for the complete conversation workflow. A health check proves only that the HTTP process responds. The evaluator smoke test creates a synthetic account and exercises MCP without invoking Groq or placing an order.

@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 850" width="1280" height="850" role="img" aria-labelledby="title desc">
+<title id="title">Two clients, one commerce gateway</title>
+<desc id="desc">Genie calls Groq for planning. Its local MCP requests and external MCP requests pass the same bearer check and commerce rules.</desc>
+<rect x="0" y="0" width="1280" height="850" rx="0" fill="#0d2032" stroke="none" stroke-width="1.6"/>
+<rect x="44" y="32" width="37" height="37" rx="11" fill="#e96026" stroke="none" stroke-width="1.6"/>
+<g transform="translate(50 37) scale(1.0417)">
+<path d="M2 12h20q-1 7-8 8h-4q-7-1-8-8z M8 22h8 M7 9C9 6 5 5 7 3 M12 9C14 6 10 4 12 1 M17 9C19 6 15 5 17 3" stroke="#ffffff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="94" y="58" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">Twiggy Genie</text>
+<path d="M260 36v28" stroke="#30485e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="282" y="57" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#bdcede" font-weight="700" text-anchor="start">SYSTEM CONTEXT</text>
+<text x="1234" y="58" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#ffb37e" font-weight="700" text-anchor="end">01 / 08</text>
+<text x="44" y="125" font-family="Arial, Liberation Sans, sans-serif" font-size="41" fill="#ffffff" font-weight="700" text-anchor="start">Two clients, one commerce gateway</text>
+<rect x="397" y="165" width="491" height="585" rx="20" fill="none" stroke="#30485e" stroke-width="2" stroke-dasharray="8 7"/>
+<text x="418" y="199" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#bdcede" font-weight="700" text-anchor="start">APPLICATION PROCESS</text>
+<text x="44" y="199" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#bdcede" font-weight="700" text-anchor="start">ENTRY POINTS</text>
+<text x="950" y="199" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#bdcede" font-weight="700" text-anchor="start">EXTERNAL SERVICES</text>
+<rect x="44" y="226" width="298" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="61" y="252.0" width="44" height="44" rx="12" fill="#183957" stroke="none" stroke-width="1.6"/>
+<g transform="translate(70 261.0) scale(1.0833)">
+<path d="M2 4h20v16H2z M2 9h20 M5 6.5h.4 M8 6.5h.4" stroke="#89c1ff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="120" y="269.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">Browser</text>
+<text x="120" y="297.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Web chat + cart</text>
+<rect x="44" y="424" width="298" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="61" y="450.0" width="44" height="44" rx="12" fill="#183957" stroke="none" stroke-width="1.6"/>
+<g transform="translate(70 459.0) scale(1.0833)">
+<path d="M8 2v5 M16 2v5 M4 7h16 M6 7v4a6 6 0 0 0 12 0V7 M12 17v5" stroke="#89c1ff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="120" y="467.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">MCP assistant</text>
+<text x="120" y="495.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Streamable HTTP</text>
+<rect x="424" y="226" width="437" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="441" y="252.0" width="44" height="44" rx="12" fill="#103b41" stroke="none" stroke-width="1.6"/>
+<g transform="translate(450 261.0) scale(1.0833)">
+<path d="M3 3h18v14H10l-6 4v-4H3z M7 8h10 M7 12h7" stroke="#63e3c0" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="500" y="269.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">Genie conversation</text>
+<text x="500" y="297.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">POST /api/genie/chat</text>
+<rect x="950" y="226" width="286" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="967" y="252.0" width="44" height="44" rx="12" fill="#312e56" stroke="none" stroke-width="1.6"/>
+<g transform="translate(976 261.0) scale(1.0833)">
+<path d="M12 1l3 8 7 3-7 3-3 8-3-8-7-3 7-3z" stroke="#c7baff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1026" y="269.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">Groq</text>
+<text x="1026" y="297.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Tool proposals</text>
+<rect x="424" y="424" width="437" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="441" y="450.0" width="44" height="44" rx="12" fill="#49332e" stroke="none" stroke-width="1.6"/>
+<g transform="translate(450 459.0) scale(1.0833)">
+<path d="M2 5h20 M4 5v15 M20 5v15 M8 20h8 M12 10v7 M9 13l3-3 3 3" stroke="#ffb37e" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="500" y="467.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">MCP gateway</text>
+<text x="500" y="495.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">/mcp   ·   8 typed tools</text>
+<rect x="424" y="617" width="437" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="441" y="643.0" width="44" height="44" rx="12" fill="#103b41" stroke="none" stroke-width="1.6"/>
+<g transform="translate(450 652.0) scale(1.0833)">
+<path d="M2 3h3l3 13h11l3-9H6 M9 20a1 1 0 1 0 .01 0 M18 20a1 1 0 1 0 .01 0" stroke="#63e3c0" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="500" y="660.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">Commerce services</text>
+<text x="500" y="688.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Profile, cart and order checks</text>
+<rect x="950" y="617" width="286" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="967" y="643.0" width="44" height="44" rx="12" fill="#183957" stroke="none" stroke-width="1.6"/>
+<g transform="translate(976 652.0) scale(1.0833)">
+<path d="M3 6a9 4 0 1 0 18 0a9 4 0 1 0-18 0 M3 6v12a9 4 0 0 0 18 0V6 M3 12a9 4 0 0 0 18 0" stroke="#89c1ff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1026" y="660.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">PostgreSQL</text>
+<text x="1026" y="688.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Catalogue + orders</text>
+<path d="M342 258 L424 258" stroke="#63e3c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#63e3c0" transform="translate(424 258) rotate(0.0)"/>
+<path d="M424 290 L342 290" stroke="#8ca8c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#8ca8c0" transform="translate(342 290) rotate(180.0)"/>
+<path d="M861 258 L950 258" stroke="#63e3c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#63e3c0" transform="translate(950 258) rotate(0.0)"/>
+<path d="M950 290 L861 290" stroke="#8ca8c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#8ca8c0" transform="translate(861 290) rotate(180.0)"/>
+<path d="M342 472 L424 472" stroke="#63e3c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#63e3c0" transform="translate(424 472) rotate(0.0)"/>
+<path d="M861 665 L950 665" stroke="#63e3c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#63e3c0" transform="translate(950 665) rotate(0.0)"/>
+<path d="M642 322 L642 424" stroke="#63e3c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#63e3c0" transform="translate(642 424) rotate(90.0)"/>
+<path d="M642 520 L642 617" stroke="#63e3c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#63e3c0" transform="translate(642 617) rotate(90.0)"/>
+<text x="662" y="368" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#ffffff" font-weight="700" text-anchor="start">Loopback HTTP</text>
+<text x="662" y="394" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Caller’s token</text>
+<text x="662" y="563" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#ffffff" font-weight="700" text-anchor="start">Session context</text>
+<text x="662" y="589" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Typed arguments</text>
+<text x="45" y="364" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#bdcede" font-weight="400" text-anchor="start">SSE carries tool events</text>
+<text x="45" y="389" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#bdcede" font-weight="400" text-anchor="start">and the final reply.</text>
+<path d="M950 380H1235" stroke="#30485e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="950" y="423" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#c7baff" font-weight="700" text-anchor="start">PLANNING BOUNDARY</text>
+<text x="950" y="461" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#ffffff" font-weight="400" text-anchor="start">Genie validates proposed</text>
+<text x="950" y="489" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#ffffff" font-weight="400" text-anchor="start">filters before calling MCP.</text>
+<text x="950" y="517" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#ffffff" font-weight="400" text-anchor="start">Only commerce can write</text>
+<text x="950" y="545" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#ffffff" font-weight="400" text-anchor="start">the order.</text>
+<path d="M45 572H342" stroke="#30485e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="45" y="613" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#ffb37e" font-weight="700" text-anchor="start">AUTHENTICATION</text>
+<text x="45" y="650" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#ffffff" font-weight="400" text-anchor="start">The gateway checks each</text>
+<text x="45" y="678" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#ffffff" font-weight="400" text-anchor="start">request. An invalid bearer</text>
+<text x="45" y="706" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#ffffff" font-weight="400" text-anchor="start">token returns HTTP 401.</text>
+<path d="M44 781H1236" stroke="#30485e" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="821" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#bdcede" font-weight="700" text-anchor="start">backend/commerce/gateway.py</text>
+<text x="1236" y="821" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="end">The browser also uses direct HTTP routes for account and cart operations.</text>
+</svg>

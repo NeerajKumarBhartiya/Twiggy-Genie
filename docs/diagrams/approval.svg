@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 850" width="1280" height="850" role="img" aria-labelledby="title desc">
+<title id="title">When can a quote become an order?</title>
+<desc id="desc">An explicit yes starts validation. The amount can trigger another challenge. Preview consumption, order insertion and cart clearing commit together.</desc>
+<rect x="0" y="0" width="1280" height="850" rx="0" fill="#F7F9FC" stroke="none" stroke-width="1.6"/>
+<rect x="44" y="32" width="37" height="37" rx="11" fill="#e96026" stroke="none" stroke-width="1.6"/>
+<g transform="translate(50 37) scale(1.0417)">
+<path d="M2 12h20q-1 7-8 8h-4q-7-1-8-8z M8 22h8 M7 9C9 6 5 5 7 3 M12 9C14 6 10 4 12 1 M17 9C19 6 15 5 17 3" stroke="#ffffff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="94" y="58" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#10263a" font-weight="700" text-anchor="start">Twiggy Genie</text>
+<path d="M260 36v28" stroke="#cfdae4" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="282" y="57" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#475d73" font-weight="700" text-anchor="start">CHECKOUT PROTOCOL</text>
+<text x="1234" y="58" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#ab430e" font-weight="700" text-anchor="end">06 / 08</text>
+<text x="44" y="125" font-family="Arial, Liberation Sans, sans-serif" font-size="41" fill="#10263a" font-weight="700" text-anchor="start">When can a quote become an order?</text>
+<rect x="44" y="164" width="549" height="100" rx="14" fill="#ffffff" stroke="#cfdae4" stroke-width="1.6"/>
+<text x="66" y="208.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#10263a" font-weight="700" text-anchor="start">1   Issue a five-minute preview</text>
+<text x="66" y="238.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#475d73" font-weight="400" text-anchor="start">Reprice the cart and enforce explicit total and ETA limits.</text>
+<rect x="744" y="164" width="492" height="100" rx="14" fill="#fdebee" stroke="#e8a6ae" stroke-width="1.6"/>
+<text x="766" y="208.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#a1303b" font-weight="700" text-anchor="start">No preview</text>
+<text x="766" y="238.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#a1303b" font-weight="400" text-anchor="start">Empty cart, ineligible item or hard limit exceeded.</text>
+<path d="M593 214 L744 214" stroke="#a1303b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#a1303b" transform="translate(744 214) rotate(0.0)"/>
+<rect x="622.5" y="199" width="91" height="30" rx="7" fill="#fdebee" stroke="none" stroke-width="1.6"/>
+<text x="668" y="219.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#a1303b" font-weight="700" text-anchor="middle">Rejected</text>
+<path d="M318 264 L318 314" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(318 314) rotate(90.0)"/>
+<rect x="233.0" y="274" width="170" height="30" rx="7" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="318" y="294.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#006d60" font-weight="700" text-anchor="middle">Customer says yes</text>
+<rect x="44" y="314" width="549" height="100" rx="14" fill="#ffffff" stroke="#cfdae4" stroke-width="1.6"/>
+<text x="66" y="358.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#10263a" font-weight="700" text-anchor="start">2   Rebuild and compare the quote</text>
+<text x="66" y="388.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#475d73" font-weight="400" text-anchor="start">Check the session, expiry, snapshot and cart revision.</text>
+<rect x="744" y="314" width="492" height="100" rx="14" fill="#fdebee" stroke="#e8a6ae" stroke-width="1.6"/>
+<text x="766" y="358.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#a1303b" font-weight="700" text-anchor="start">Stop and review</text>
+<text x="766" y="388.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#a1303b" font-weight="400" text-anchor="start">Expired, stale and reused IDs cannot place orders.</text>
+<path d="M593 364 L744 364" stroke="#a1303b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#a1303b" transform="translate(744 364) rotate(0.0)"/>
+<rect x="630.5" y="349" width="75" height="30" rx="7" fill="#fdebee" stroke="none" stroke-width="1.6"/>
+<text x="668" y="369.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#a1303b" font-weight="700" text-anchor="middle">Invalid</text>
+<path d="M318 414 L318 464" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(318 464) rotate(90.0)"/>
+<rect x="287.5" y="424" width="61" height="30" rx="7" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="318" y="444.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#006d60" font-weight="700" text-anchor="middle">Valid</text>
+<rect x="44" y="464" width="549" height="100" rx="14" fill="#fff0de" stroke="#efbc8f" stroke-width="1.6"/>
+<text x="66" y="508.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ab430e" font-weight="700" text-anchor="start">3   Does the total require another yes?</text>
+<text x="66" y="538.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#ab430e" font-weight="400" text-anchor="start">Total &gt; ₹2,000 or total &gt; saved budget.</text>
+<rect x="744" y="464" width="492" height="100" rx="14" fill="#fff0de" stroke="#efbc8f" stroke-width="1.6"/>
+<text x="766" y="508.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ab430e" font-weight="700" text-anchor="start">Request a separate approval</text>
+<text x="766" y="538.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#ab430e" font-weight="400" text-anchor="start">Wait for a fresh yes. Send both IDs and revalidate.</text>
+<path d="M593 514 L744 514" stroke="#ab430e" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#ab430e" transform="translate(744 514) rotate(0.0)"/>
+<rect x="642.0" y="499" width="52" height="30" rx="7" fill="#fff0de" stroke="none" stroke-width="1.6"/>
+<text x="668" y="519.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#ab430e" font-weight="700" text-anchor="middle">Yes</text>
+<path d="M318 564 L318 623" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(318 623) rotate(90.0)"/>
+<rect x="295.5" y="579" width="45" height="30" rx="7" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="318" y="599.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#006d60" font-weight="700" text-anchor="middle">No</text>
+<path d="M990 564 L990 623" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(990 623) rotate(90.0)"/>
+<rect x="924.5" y="579" width="131" height="30" rx="7" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="990" y="599.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#006d60" font-weight="700" text-anchor="middle">Both IDs valid</text>
+<rect x="44" y="623" width="1192" height="128" rx="14" fill="#def5ec" stroke="#8acaba" stroke-width="1.6"/>
+<text x="69" y="658" font-family="Arial, Liberation Sans, sans-serif" font-size="23" fill="#006d60" font-weight="700" text-anchor="start">4   Commit all changes in one PostgreSQL transaction</text>
+<text x="185" y="711" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#006d60" font-weight="700" text-anchor="middle">Consume preview</text>
+<path d="M298 704 L353 704" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(353 704) rotate(0.0)"/>
+<text x="491" y="711" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#006d60" font-weight="700" text-anchor="middle">Insert order</text>
+<path d="M604 704 L659 704" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(659 704) rotate(0.0)"/>
+<text x="781" y="711" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#006d60" font-weight="700" text-anchor="middle">Clear cart items</text>
+<path d="M894 704 L949 704" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(949 704) rotate(0.0)"/>
+<text x="1070" y="711" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#006d60" font-weight="700" text-anchor="middle">Advance revision</text>
+<path d="M44 781H1236" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="821" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#475d73" font-weight="700" text-anchor="start">backend/commerce/order_store.py</text>
+<text x="1236" y="821" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#475d73" font-weight="400" text-anchor="end">Decline stops the flow. A failed database transaction rolls back the entire placement.</text>
+</svg>

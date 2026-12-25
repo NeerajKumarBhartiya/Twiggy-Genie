@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 850" width="1280" height="850" role="img" aria-labelledby="title desc">
+<title id="title">One container, two database roles</title>
+<desc id="desc">A manual Render deployment serves HTTPS traffic. The app calls Groq and opens verified TLS connections to Neon.</desc>
+<rect x="0" y="0" width="1280" height="850" rx="0" fill="#0d2032" stroke="none" stroke-width="1.6"/>
+<rect x="44" y="32" width="37" height="37" rx="11" fill="#e96026" stroke="none" stroke-width="1.6"/>
+<g transform="translate(50 37) scale(1.0417)">
+<path d="M2 12h20q-1 7-8 8h-4q-7-1-8-8z M8 22h8 M7 9C9 6 5 5 7 3 M12 9C14 6 10 4 12 1 M17 9C19 6 15 5 17 3" stroke="#ffffff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="94" y="58" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">Twiggy Genie</text>
+<path d="M260 36v28" stroke="#30485e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="282" y="57" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#bdcede" font-weight="700" text-anchor="start">DEPLOYMENT TARGET</text>
+<text x="1234" y="58" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#ffb37e" font-weight="700" text-anchor="end">08 / 08</text>
+<text x="44" y="125" font-family="Arial, Liberation Sans, sans-serif" font-size="41" fill="#ffffff" font-weight="700" text-anchor="start">One container, two database roles</text>
+<rect x="44" y="179" width="325" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="61" y="205.0" width="44" height="44" rx="12" fill="#183957" stroke="none" stroke-width="1.6"/>
+<g transform="translate(70 214.0) scale(1.0833)">
+<path d="M6 3v13 M6 16a3 3 0 1 0 .01 0 M18 3a3 3 0 1 0 .01 0 M18 9q0 6-9 6" stroke="#89c1ff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="120" y="222.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">GitHub · main</text>
+<text x="120" y="250.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Reviewed source</text>
+<rect x="44" y="375" width="325" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="61" y="401.0" width="44" height="44" rx="12" fill="#103b41" stroke="none" stroke-width="1.6"/>
+<g transform="translate(70 410.0) scale(1.0833)">
+<path d="M2 4h20v16H2z M2 9h20 M5 6.5h.4 M8 6.5h.4" stroke="#63e3c0" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="120" y="418.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">Browser or client</text>
+<text x="120" y="446.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Public HTTPS</text>
+<rect x="44" y="571" width="325" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="61" y="597.0" width="44" height="44" rx="12" fill="#49332e" stroke="none" stroke-width="1.6"/>
+<g transform="translate(70 606.0) scale(1.0833)">
+<path d="M2 12a10 10 0 0 0 20 0a10 10 0 0 0-20 0 M12 6v6l4 2" stroke="#ffb37e" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="120" y="614.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">Health probe</text>
+<text x="120" y="642.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">GET /healthz</text>
+<rect x="457" y="157" width="358" height="620" rx="19" fill="#172f46" stroke="#415970" stroke-width="1.6"/>
+<text x="480" y="199" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#ffb37e" font-weight="700" text-anchor="start">RENDER  /  SINGAPORE</text>
+<g transform="translate(480 237) scale(1.4583)">
+<path d="M2 7l10-5 10 5v11l-10 5-10-5z M2 7l10 5 10-5 M12 12v11 M7 4.5l10 5" stroke="#63e3c0" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="528" y="265" font-family="Arial, Liberation Sans, sans-serif" font-size="25" fill="#ffffff" font-weight="700" text-anchor="start">Linux container</text>
+<text x="480" y="306" font-family="Arial, Liberation Sans, sans-serif" font-size="21" fill="#bdcede" font-weight="400" text-anchor="start">Uvicorn · one worker</text>
+<text x="480" y="339" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#ffffff" font-weight="700" text-anchor="start">0.0.0.0:$PORT</text>
+<path d="M479 366H793" stroke="#30485e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="480" y="409" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#63e3c0" font-weight="700" text-anchor="start">/</text>
+<text x="586" y="409" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#ffffff" font-weight="400" text-anchor="start">Web interface</text>
+<text x="480" y="455" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#63e3c0" font-weight="700" text-anchor="start">/api/*</text>
+<text x="586" y="455" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#ffffff" font-weight="400" text-anchor="start">Commerce and chat</text>
+<text x="480" y="501" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#63e3c0" font-weight="700" text-anchor="start">/mcp</text>
+<text x="586" y="501" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#ffffff" font-weight="400" text-anchor="start">MCP transport</text>
+<text x="480" y="547" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#63e3c0" font-weight="700" text-anchor="start">/healthz</text>
+<text x="586" y="547" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#ffffff" font-weight="400" text-anchor="start">Liveness only</text>
+<path d="M479 582H793" stroke="#30485e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="480" y="624" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#ffb37e" font-weight="700" text-anchor="start">PROCESS MEMORY</text>
+<text x="480" y="660" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#bdcede" font-weight="400" text-anchor="start">Chat turns expire after</text>
+<text x="480" y="687" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#bdcede" font-weight="400" text-anchor="start">15 idle minutes or when</text>
+<text x="480" y="714" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#bdcede" font-weight="400" text-anchor="start">the worker restarts.</text>
+<path d="M369 227 L457 227" stroke="#89c1ff" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#89c1ff" transform="translate(457 227) rotate(0.0)"/>
+<path d="M369 423 L457 423" stroke="#63e3c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#63e3c0" transform="translate(457 423) rotate(0.0)"/>
+<path d="M369 619 L457 619" stroke="#ffb37e" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#ffb37e" transform="translate(457 619) rotate(0.0)"/>
+<rect x="903" y="179" width="333" height="96" rx="14" fill="#172f46" stroke="#365269" stroke-width="1.6"/>
+<rect x="920" y="205.0" width="44" height="44" rx="12" fill="#312e56" stroke="none" stroke-width="1.6"/>
+<g transform="translate(929 214.0) scale(1.0833)">
+<path d="M12 1l3 8 7 3-7 3-3 8-3-8-7-3 7-3z" stroke="#c7baff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="979" y="222.0" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="start">Groq API</text>
+<text x="979" y="250.0" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="start">Planner requests</text>
+<path d="M815 227 L903 227" stroke="#c7baff" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#c7baff" transform="translate(903 227) rotate(0.0)"/>
+<rect x="903" y="334" width="333" height="418" rx="18" fill="none" stroke="#415970" stroke-width="2" stroke-dasharray="7 6"/>
+<g transform="translate(925 358) scale(1.2083)">
+<path d="M3 6a9 4 0 1 0 18 0a9 4 0 1 0-18 0 M3 6v12a9 4 0 0 0 18 0V6 M3 12a9 4 0 0 0 18 0" stroke="#63e3c0" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="968" y="382" font-family="Arial, Liberation Sans, sans-serif" font-size="23" fill="#ffffff" font-weight="700" text-anchor="start">Neon PostgreSQL</text>
+<text x="926" y="426" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#bdcede" font-weight="400" text-anchor="start">Direct connection · TLS</text>
+<rect x="925" y="476" width="289" height="105" rx="14" fill="#183957" stroke="#386183" stroke-width="1.6"/>
+<text x="942" y="518" font-family="Liberation Mono, Courier New, monospace" font-size="20" fill="#89c1ff" font-weight="700" text-anchor="start">catalogue_reader</text>
+<text x="942" y="552" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#ffffff" font-weight="400" text-anchor="start">Menu and search reads</text>
+<path d="M815 528 L925 528" stroke="#89c1ff" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#89c1ff" transform="translate(925 528) rotate(0.0)"/>
+<rect x="925" y="611" width="289" height="105" rx="14" fill="#103b41" stroke="#296662" stroke-width="1.6"/>
+<text x="942" y="653" font-family="Liberation Mono, Courier New, monospace" font-size="20" fill="#63e3c0" font-weight="700" text-anchor="start">commerce_api</text>
+<text x="942" y="687" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#ffffff" font-weight="400" text-anchor="start">Identity, cart and orders</text>
+<path d="M815 663 L925 663" stroke="#63e3c0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#63e3c0" transform="translate(925 663) rotate(0.0)"/>
+<path d="M44 781H1236" stroke="#30485e" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="821" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#bdcede" font-weight="700" text-anchor="start">render.yaml  /  backend/production.py</text>
+<text x="1236" y="821" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#bdcede" font-weight="400" text-anchor="end">Planned configuration. A passing health check does not verify the database or model.</text>
+</svg>

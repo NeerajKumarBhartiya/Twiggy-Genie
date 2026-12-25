@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 850" width="1280" height="850" role="img" aria-labelledby="title desc">
+<title id="title">From search to a confirmed order</title>
+<desc id="desc">A simplified client sequence shows the eight tools, the revision required for edits, and the approval required before placement.</desc>
+<rect x="0" y="0" width="1280" height="850" rx="0" fill="#F7F9FC" stroke="none" stroke-width="1.6"/>
+<rect x="44" y="32" width="37" height="37" rx="11" fill="#e96026" stroke="none" stroke-width="1.6"/>
+<g transform="translate(50 37) scale(1.0417)">
+<path d="M2 12h20q-1 7-8 8h-4q-7-1-8-8z M8 22h8 M7 9C9 6 5 5 7 3 M12 9C14 6 10 4 12 1 M17 9C19 6 15 5 17 3" stroke="#ffffff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="94" y="58" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#10263a" font-weight="700" text-anchor="start">Twiggy Genie</text>
+<path d="M260 36v28" stroke="#cfdae4" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="282" y="57" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#475d73" font-weight="700" text-anchor="start">MCP SEQUENCE</text>
+<text x="1234" y="58" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#ab430e" font-weight="700" text-anchor="end">03 / 08</text>
+<text x="44" y="125" font-family="Arial, Liberation Sans, sans-serif" font-size="41" fill="#10263a" font-weight="700" text-anchor="start">From search to a confirmed order</text>
+<rect x="42" y="161" width="258" height="57" rx="11" fill="#e2effe" stroke="#a4c7f0" stroke-width="1.6"/>
+<g transform="translate(69 177) scale(1.0000)">
+<path d="M8 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M4 21v-3a8 5 0 0 1 16 0v3" stroke="#255995" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="182" y="197" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#255995" font-weight="700" text-anchor="middle">Customer</text>
+<path d="M171 219 L171 755" stroke="#cfdae4" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<rect x="498" y="161" width="258" height="57" rx="11" fill="#def5ec" stroke="#8acaba" stroke-width="1.6"/>
+<g transform="translate(525 177) scale(1.0000)">
+<path d="M8 2v5 M16 2v5 M4 7h16 M6 7v4a6 6 0 0 0 12 0V7 M12 17v5" stroke="#006d60" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="638" y="197" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#006d60" font-weight="700" text-anchor="middle">MCP client</text>
+<path d="M627 219 L627 755" stroke="#cfdae4" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<rect x="971" y="161" width="258" height="57" rx="11" fill="#fff0de" stroke="#efbc8f" stroke-width="1.6"/>
+<g transform="translate(998 177) scale(1.0000)">
+<path d="M2 5h20 M4 5v15 M20 5v15 M8 20h8 M12 10v7 M9 13l3-3 3 3" stroke="#ab430e" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1111" y="197" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ab430e" font-weight="700" text-anchor="middle">Gateway</text>
+<path d="M1100 219 L1100 755" stroke="#cfdae4" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<path d="M175 268 L623 268" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(623 268) rotate(0.0)"/>
+<text x="399.0" y="258" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">“Vegetarian, under ₹300.”</text>
+<path d="M631 268 L1096 268" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(1096 268) rotate(0.0)"/>
+<text x="863.5" y="258" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">search_restaurants</text>
+<path d="M631 313 L1096 313" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(1096 313) rotate(0.0)"/>
+<text x="863.5" y="303" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">view_cart</text>
+<path d="M631 358 L1096 358" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(1096 358) rotate(0.0)"/>
+<text x="863.5" y="348" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">get_menu</text>
+<path d="M1096 405 L631 405" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(631 405) rotate(180.0)"/>
+<text x="863.5" y="395" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">Menu options</text>
+<path d="M623 405 L175 405" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(175 405) rotate(180.0)"/>
+<text x="399.0" y="395" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">Show eligible choices</text>
+<path d="M175 452 L623 452" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(623 452) rotate(0.0)"/>
+<text x="399.0" y="442" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">Select one dish</text>
+<path d="M631 452 L1096 452" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(1096 452) rotate(0.0)"/>
+<text x="863.5" y="442" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">add_to_cart  ·  expected_revision</text>
+<path d="M175 498 L623 498" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(623 498) rotate(0.0)"/>
+<text x="399.0" y="488" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">Request checkout</text>
+<path d="M631 498 L1096 498" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(1096 498) rotate(0.0)"/>
+<text x="863.5" y="488" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">preview_order</text>
+<path d="M1096 544 L631 544" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(631 544) rotate(180.0)"/>
+<text x="863.5" y="534" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">Quote + confirmation ID</text>
+<path d="M623 544 L175 544" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(175 544) rotate(180.0)"/>
+<text x="399.0" y="534" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">Show total, items and ETA</text>
+<rect x="49" y="563" width="1182" height="60" rx="10" fill="#fff0de" stroke="#efbc8f" stroke-width="1.6"/>
+<path d="M175 608 L623 608" stroke="#ab430e" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#ab430e" transform="translate(623 608) rotate(0.0)"/>
+<text x="399.0" y="598" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#ab430e" font-weight="700" text-anchor="middle">“Yes, place the order.”</text>
+<path d="M631 608 L1096 608" stroke="#ab430e" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#ab430e" transform="translate(1096 608) rotate(0.0)"/>
+<text x="863.5" y="598" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#ab430e" font-weight="700" text-anchor="middle">place_order  ·  ID + confirmed=true</text>
+<path d="M1096 667 L631 667" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(631 667) rotate(180.0)"/>
+<text x="863.5" y="657" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">PLACED + order ID</text>
+<path d="M623 667 L175 667" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(175 667) rotate(180.0)"/>
+<text x="399.0" y="657" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">Show the placed order</text>
+<path d="M175 714 L623 714" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(623 714) rotate(0.0)"/>
+<text x="399.0" y="704" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">Track the order</text>
+<path d="M631 714 L1096 714" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(1096 714) rotate(0.0)"/>
+<text x="863.5" y="704" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">track_order</text>
+<path d="M175 757 L623 757" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(623 757) rotate(0.0)"/>
+<text x="399.0" y="747" font-family="Arial, Liberation Sans, sans-serif" font-size="17" fill="#10263a" font-weight="700" text-anchor="middle">Confirm cancellation if eligible</text>
+<path d="M631 757 L1096 757" stroke="#60758b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#60758b" transform="translate(1096 757) rotate(0.0)"/>
+<text x="863.5" y="747" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">cancel_order</text>
+<path d="M44 781H1236" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="821" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#475d73" font-weight="700" text-anchor="start">backend/commerce/gateway.py</text>
+<text x="1236" y="821" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#475d73" font-weight="400" text-anchor="end">Single approval shown. Intermediate responses and repeat reads are omitted.</text>
+</svg>

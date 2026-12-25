@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 850" width="1280" height="850" role="img" aria-labelledby="title desc">
+<title id="title">“Make it two” depends on the current cart</title>
+<desc id="desc">A current turn and matching cart revision are required. Multiple dishes require clarification. The write uses an expected revision.</desc>
+<rect x="0" y="0" width="1280" height="850" rx="0" fill="#F7F9FC" stroke="none" stroke-width="1.6"/>
+<rect x="44" y="32" width="37" height="37" rx="11" fill="#e96026" stroke="none" stroke-width="1.6"/>
+<g transform="translate(50 37) scale(1.0417)">
+<path d="M2 12h20q-1 7-8 8h-4q-7-1-8-8z M8 22h8 M7 9C9 6 5 5 7 3 M12 9C14 6 10 4 12 1 M17 9C19 6 15 5 17 3" stroke="#ffffff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="94" y="58" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#10263a" font-weight="700" text-anchor="start">Twiggy Genie</text>
+<path d="M260 36v28" stroke="#cfdae4" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="282" y="57" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#475d73" font-weight="700" text-anchor="start">CONVERSATION LOGIC</text>
+<text x="1234" y="58" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#ab430e" font-weight="700" text-anchor="end">02 / 08</text>
+<text x="44" y="125" font-family="Arial, Liberation Sans, sans-serif" font-size="41" fill="#10263a" font-weight="700" text-anchor="start">“Make it two” depends on the current cart</text>
+<rect x="45" y="166" width="552" height="100" rx="14" fill="#ffffff" stroke="#cfdae4" stroke-width="1.6"/>
+<rect x="66" y="193" width="46" height="46" rx="23" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="89" y="223" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">01</text>
+<text x="132" y="207" font-family="Arial, Liberation Sans, sans-serif" font-size="23" fill="#10263a" font-weight="700" text-anchor="start">Is this reply still current?</text>
+<text x="132" y="239" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#475d73" font-weight="400" text-anchor="start">Match the session, chat and displayed turn.</text>
+<rect x="760" y="166" width="475" height="100" rx="14" fill="#fdebee" stroke="#e8a6ae" stroke-width="1.6"/>
+<text x="783" y="208" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#a1303b" font-weight="700" text-anchor="start">Ignore the old reply</text>
+<text x="783" y="239" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#a1303b" font-weight="400" text-anchor="start">Return to the latest message.</text>
+<path d="M597 216 L760 216" stroke="#a1303b" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#a1303b" transform="translate(760 216) rotate(0.0)"/>
+<rect x="646.0" y="201" width="62" height="30" rx="7" fill="#fdebee" stroke="none" stroke-width="1.6"/>
+<text x="677" y="221.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#a1303b" font-weight="700" text-anchor="middle">Stale</text>
+<path d="M320 266 L320 287" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(320 287) rotate(90.0)"/>
+<rect x="45" y="287" width="552" height="100" rx="14" fill="#ffffff" stroke="#cfdae4" stroke-width="1.6"/>
+<rect x="66" y="314" width="46" height="46" rx="23" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="89" y="344" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">02</text>
+<text x="132" y="328" font-family="Arial, Liberation Sans, sans-serif" font-size="23" fill="#10263a" font-weight="700" text-anchor="start">Does the revision match?</text>
+<text x="132" y="360" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#475d73" font-weight="400" text-anchor="start">Read the cart again using view_cart.</text>
+<rect x="760" y="287" width="475" height="100" rx="14" fill="#fff0de" stroke="#efbc8f" stroke-width="1.6"/>
+<text x="783" y="329" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ab430e" font-weight="700" text-anchor="start">Refresh the cart</text>
+<text x="783" y="360" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#ab430e" font-weight="400" text-anchor="start">Another edit may have landed first.</text>
+<path d="M597 337 L760 337" stroke="#ab430e" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#ab430e" transform="translate(760 337) rotate(0.0)"/>
+<rect x="631.0" y="322" width="92" height="30" rx="7" fill="#fff0de" stroke="none" stroke-width="1.6"/>
+<text x="677" y="342.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#ab430e" font-weight="700" text-anchor="middle">Changed</text>
+<path d="M320 387 L320 408" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(320 408) rotate(90.0)"/>
+<rect x="45" y="408" width="552" height="100" rx="14" fill="#ffffff" stroke="#cfdae4" stroke-width="1.6"/>
+<rect x="66" y="435" width="46" height="46" rx="23" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="89" y="465" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">03</text>
+<text x="132" y="449" font-family="Arial, Liberation Sans, sans-serif" font-size="23" fill="#10263a" font-weight="700" text-anchor="start">Can Genie identify one dish?</text>
+<text x="132" y="481" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#475d73" font-weight="400" text-anchor="start">Count the distinct lines in the cart.</text>
+<rect x="760" y="408" width="475" height="100" rx="14" fill="#fff0de" stroke="#efbc8f" stroke-width="1.6"/>
+<text x="783" y="450" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#ab430e" font-weight="700" text-anchor="start">Ask one question</text>
+<text x="783" y="481" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#ab430e" font-weight="400" text-anchor="start">Identify the dish before changing it.</text>
+<path d="M597 458 L760 458" stroke="#ab430e" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#ab430e" transform="translate(760 458) rotate(0.0)"/>
+<rect x="614.5" y="443" width="125" height="30" rx="7" fill="#fff0de" stroke="none" stroke-width="1.6"/>
+<text x="677" y="463.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#ab430e" font-weight="700" text-anchor="middle">Zero or many</text>
+<path d="M320 508 L320 529" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(320 529) rotate(90.0)"/>
+<rect x="45" y="529" width="552" height="100" rx="14" fill="#ffffff" stroke="#cfdae4" stroke-width="1.6"/>
+<rect x="66" y="556" width="46" height="46" rx="23" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="89" y="586" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">04</text>
+<text x="132" y="570" font-family="Arial, Liberation Sans, sans-serif" font-size="23" fill="#10263a" font-weight="700" text-anchor="start">Is the quantity already two?</text>
+<text x="132" y="602" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#475d73" font-weight="400" text-anchor="start">Compare the saved quantity with the request.</text>
+<rect x="760" y="529" width="475" height="100" rx="14" fill="#e2effe" stroke="#a4c7f0" stroke-width="1.6"/>
+<text x="783" y="571" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#255995" font-weight="700" text-anchor="start">Leave the cart unchanged</text>
+<text x="783" y="602" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#255995" font-weight="400" text-anchor="start">Tell the customer it is already two.</text>
+<path d="M597 579 L760 579" stroke="#255995" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#255995" transform="translate(760 579) rotate(0.0)"/>
+<rect x="651.0" y="564" width="52" height="30" rx="7" fill="#e2effe" stroke="none" stroke-width="1.6"/>
+<text x="677" y="584.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#255995" font-weight="700" text-anchor="middle">Yes</text>
+<path d="M320 629 L320 650" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(320 650) rotate(90.0)"/>
+<rect x="45" y="650" width="552" height="100" rx="14" fill="#ffffff" stroke="#cfdae4" stroke-width="1.6"/>
+<rect x="66" y="677" width="46" height="46" rx="23" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="89" y="707" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#006d60" font-weight="700" text-anchor="middle">05</text>
+<text x="132" y="691" font-family="Arial, Liberation Sans, sans-serif" font-size="23" fill="#10263a" font-weight="700" text-anchor="start">Set the quantity to two</text>
+<text x="132" y="723" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#475d73" font-weight="400" text-anchor="start">Send action=set with the expected revision.</text>
+<rect x="760" y="650" width="475" height="100" rx="14" fill="#def5ec" stroke="#8acaba" stroke-width="1.6"/>
+<text x="783" y="692" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#006d60" font-weight="700" text-anchor="start">Check the tool result</text>
+<text x="783" y="723" font-family="Arial, Liberation Sans, sans-serif" font-size="19" fill="#006d60" font-weight="400" text-anchor="start">A stale write requires a fresh cart read.</text>
+<path d="M597 700 L760 700" stroke="#006d60" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0 L-11 -5 L-11 5Z" fill="#006d60" transform="translate(760 700) rotate(0.0)"/>
+<rect x="640.5" y="685" width="73" height="30" rx="7" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="677" y="705.5" font-family="Arial, Liberation Sans, sans-serif" font-size="16" fill="#006d60" font-weight="700" text-anchor="middle">Result</text>
+<path d="M44 781H1236" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="821" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#475d73" font-weight="700" text-anchor="start">backend/genie/quantity.py</text>
+<text x="1236" y="821" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#475d73" font-weight="400" text-anchor="end">This path applies to an active cart edit. A pending approval has its own rules.</text>
+</svg>

@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 850" width="1280" height="850" role="img" aria-labelledby="title desc">
+<title id="title">Cancellation closes at 60 seconds</title>
+<desc id="desc">The simulator computes progress from elapsed database time. A cancellation must be recorded before preparation starts.</desc>
+<rect x="0" y="0" width="1280" height="850" rx="0" fill="#F7F9FC" stroke="none" stroke-width="1.6"/>
+<rect x="44" y="32" width="37" height="37" rx="11" fill="#e96026" stroke="none" stroke-width="1.6"/>
+<g transform="translate(50 37) scale(1.0417)">
+<path d="M2 12h20q-1 7-8 8h-4q-7-1-8-8z M8 22h8 M7 9C9 6 5 5 7 3 M12 9C14 6 10 4 12 1 M17 9C19 6 15 5 17 3" stroke="#ffffff" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="94" y="58" font-family="Arial, Liberation Sans, sans-serif" font-size="22" fill="#10263a" font-weight="700" text-anchor="start">Twiggy Genie</text>
+<path d="M260 36v28" stroke="#cfdae4" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="282" y="57" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#475d73" font-weight="700" text-anchor="start">ORDER SIMULATOR</text>
+<text x="1234" y="58" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#ab430e" font-weight="700" text-anchor="end">07 / 08</text>
+<text x="44" y="125" font-family="Arial, Liberation Sans, sans-serif" font-size="41" fill="#10263a" font-weight="700" text-anchor="start">Cancellation closes at 60 seconds</text>
+<text x="44" y="187" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#475d73" font-weight="700" text-anchor="start">ELAPSED TIME SINCE PLACEMENT</text>
+<text x="1235" y="187" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#475d73" font-weight="400" text-anchor="end">Demo clock  /  seconds</text>
+<path d="M63.0 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="63.0" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">0</text>
+<path d="M94.8 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M126.6 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M158.4 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="158.4" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">15</text>
+<path d="M190.2 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M222.0 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M253.8 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="253.8" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">30</text>
+<path d="M285.6 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M317.4 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M349.2 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="349.2" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">45</text>
+<path d="M381.0 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M412.8 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M444.6 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="444.6" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">60</text>
+<path d="M476.40000000000003 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M508.20000000000005 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M540.0 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="540.0" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">75</text>
+<path d="M571.8 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M603.6 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M635.4 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="635.4" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">90</text>
+<path d="M667.2 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M699.0 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M730.8000000000001 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="730.8000000000001" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">105</text>
+<path d="M762.6 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M794.4000000000001 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M826.2 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="826.2" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">120</text>
+<path d="M858.0 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M889.8000000000001 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M921.6 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="921.6" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">135</text>
+<path d="M953.4000000000001 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M985.2 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1017.0 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1017.0" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">150</text>
+<path d="M1048.8000000000002 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1080.6 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1112.4 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1112.4" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">165</text>
+<path d="M1144.2 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1176.0 238v8" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1207.8 238v17" stroke="#60758b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1207.8" y="227" font-family="Liberation Mono, Courier New, monospace" font-size="18" fill="#10263a" font-weight="700" text-anchor="middle">180</text>
+<rect x="63.0" y="266" width="92.4" height="26" rx="5" fill="#006d60" stroke="none" stroke-width="1.6"/>
+<rect x="158.4" y="266" width="283.20000000000005" height="26" rx="5" fill="#255995" stroke="none" stroke-width="1.6"/>
+<rect x="444.6" y="266" width="378.6" height="26" rx="5" fill="#ab430e" stroke="none" stroke-width="1.6"/>
+<rect x="826.2" y="266" width="378.5999999999999" height="26" rx="5" fill="#4f46a0" stroke="none" stroke-width="1.6"/>
+<path d="M63.0 295 L63.0 319" stroke="#006d60" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="75.0" y="325" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#006d60" font-weight="700" text-anchor="start">PLACED</text>
+<path d="M158.4 295 L158.4 363" stroke="#255995" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="170.4" y="369" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#255995" font-weight="700" text-anchor="start">ACCEPTED</text>
+<path d="M444.6 295 L444.6 319" stroke="#ab430e" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="456.6" y="325" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#ab430e" font-weight="700" text-anchor="start">PREPARING</text>
+<path d="M826.2 295 L826.2 319" stroke="#4f46a0" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="838.2" y="325" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#4f46a0" font-weight="700" text-anchor="start">OUT_FOR_DELIVERY</text>
+<circle cx="1207.8" cy="279" r="13" fill="#10263a" stroke="#ffffff" stroke-width="2"/>
+<path d="M1207.8 295 L1207.8 363" stroke="#475d73" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1195.8" y="369" font-family="Liberation Mono, Courier New, monospace" font-size="19" fill="#475d73" font-weight="700" text-anchor="end">DELIVERED</text>
+<rect x="63" y="402" width="378" height="56" rx="9" fill="#def5ec" stroke="none" stroke-width="1.6"/>
+<text x="252.0" y="437" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#006d60" font-weight="700" text-anchor="middle">Cancellation open   [0, 60)</text>
+<rect x="445" y="402" width="764" height="56" rx="9" fill="#e9eef5" stroke="none" stroke-width="1.6"/>
+<text x="827.0" y="437" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#475d73" font-weight="700" text-anchor="middle">Cancellation closed   [60, ∞)</text>
+<text x="44" y="519" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#475d73" font-weight="700" text-anchor="start">TWO INDEPENDENT REQUESTS AT THE BOUNDARY</text>
+<rect x="44" y="548" width="584" height="144" rx="14" fill="#ffffff" stroke="#cfdae4" stroke-width="1.6"/>
+<g transform="translate(68 575) scale(1.0833)">
+<path d="M4 13l5 5L21 6" stroke="#006d60" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="109" y="597" font-family="Liberation Mono, Courier New, monospace" font-size="28" fill="#10263a" font-weight="700" text-anchor="start">59.9 s</text>
+<text x="595" y="596" font-family="Liberation Mono, Courier New, monospace" font-size="21" fill="#006d60" font-weight="700" text-anchor="end">CANCELLED</text>
+<text x="68" y="652" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#475d73" font-weight="400" text-anchor="start">The trigger records a permanent cancellation.</text>
+<rect x="652" y="548" width="584" height="144" rx="14" fill="#ffffff" stroke="#cfdae4" stroke-width="1.6"/>
+<g transform="translate(676 575) scale(1.0833)">
+<path d="M5 5l14 14 M5 19L19 5" stroke="#a1303b" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="717" y="597" font-family="Liberation Mono, Courier New, monospace" font-size="28" fill="#10263a" font-weight="700" text-anchor="start">60.0 s</text>
+<text x="1203" y="596" font-family="Liberation Mono, Courier New, monospace" font-size="21" fill="#a1303b" font-weight="700" text-anchor="end">PREPARING</text>
+<text x="676" y="652" font-family="Arial, Liberation Sans, sans-serif" font-size="20" fill="#475d73" font-weight="400" text-anchor="start">The trigger rejects the cancellation.</text>
+<text x="45" y="743" font-family="Arial, Liberation Sans, sans-serif" font-size="21" fill="#10263a" font-weight="700" text-anchor="start">The database timestamps the update. A click at 59.9 s can arrive after the cutoff.</text>
+<path d="M44 781H1236" stroke="#cfdae4" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="821" font-family="Liberation Mono, Courier New, monospace" font-size="17" fill="#475d73" font-weight="700" text-anchor="start">backend/commerce/005_tracking.sql</text>
+<text x="1236" y="821" font-family="Arial, Liberation Sans, sans-serif" font-size="18" fill="#475d73" font-weight="400" text-anchor="end">Normal progress is computed on read. Delivery ETA uses a separate clock.</text>
+</svg>
