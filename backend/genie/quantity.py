@@ -96,3 +96,28 @@ async def edit_quantity(client, text: str, *, shown_revision: int | None) -> Edi
     ):
         return refresh
     return EditResult("updated", f"Quantity updated to {count}.")
+
+
+def requested_units(words: str) -> int | None:
+    """Interpret simple single-dish counts. Conflicting counts need clarification."""
+    number = r"([0-9]+|" + "|".join(WORDS) + r")"
+    order = re.match(
+        r"(?:please )?(?:order|add|get)(?: me)? " + number
+        + r" (?!minutes?\b|mins?\b|rupees?\b|options?\b|restaurants?\b)[a-z]",
+        words,
+    )
+    servings = re.search(r"\bfor " + number + r"(?: people| persons)?(?: please)?$", words)
+    if servings and servings[1].isdigit() and " people" not in servings[0] and " persons" not in servings[0]:
+        return None  # A bare price such as "dosa for 99" is ambiguous.
+    if order and re.search(r"\band (?:another )?" + number + r"\b", words):
+        return None
+    counts = set()
+    for match in (order, servings):
+        if match:
+            value = match[1]
+            if value.isdigit() and len(value) > 2:
+                return None
+            counts.add(int(value) if value.isdigit() else WORDS.index(value) + 1)
+    if not counts:
+        return 1
+    return counts.pop() if len(counts) == 1 and 0 not in counts else None

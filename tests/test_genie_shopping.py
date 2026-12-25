@@ -563,3 +563,37 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         quote = await self.flow.follow("Bill dikhao", turn=saved.turn, **self.ctx)
         self.assertIsNotNone(quote.quote)
         self.assertFalse(self.placements)
+
+    async def test_requested_units_are_visible_before_one_explicit_write(self):
+        for text, count in (("order 10 paneer biryanis for the office", 10),
+                            ("chicken biryani for two", 2)):
+            self.cart = {"revision": 0, "quantities": {}}
+            self.writes.clear()
+            reply = await self.flow.find(text, SearchFilters(), api_key="fixture")
+            self.assertIn(f"{count} portions", reply.message)
+            self.assertFalse(self.writes)
+            await self.flow.follow("first", turn=reply.turn, **self.ctx)
+            self.assertEqual([write["quantity"] for write in self.writes], [count])
+
+    async def test_conflicting_units_require_clarification(self):
+        for text in ("order 0 dosas", "order 100 dosas", "order 3 dosas for two"):
+            reply = await self.flow.find(text, SearchFilters(), api_key="fixture")
+            self.assertTrue(reply.needs_search)
+        self.search.assert_not_called()
+        self.assertFalse(self.writes)
+
+    def test_numbers_in_filters_are_not_portions(self):
+        from backend.genie.quantity import requested_units
+
+        for text in ("dosa under 300", "order from spice house 7", "within 30 minutes"):
+            self.assertEqual(requested_units(text), 1)
+        self.assertIsNone(requested_units("dosa for 99"))
+        self.assertEqual(requested_units("dosa for 2 people"), 2)
+
+    def test_exclusion_terms_are_not_positive_dish_requests(self):
+        from backend.genie.mcp_search import explicit_exclusions
+
+        self.assertFalse(explicit_exclusions("egg fried rice and prawn curry"))
+        self.assertEqual(explicit_exclusions("nut-free"), {"tree_nut", "peanut"})
+        self.assertEqual(explicit_exclusions("no peanuts, milk or eggs"), {"peanut", "dairy", "egg"})
+        self.assertEqual(explicit_exclusions("gluten free, allergic to soy"), {"gluten", "soy"})

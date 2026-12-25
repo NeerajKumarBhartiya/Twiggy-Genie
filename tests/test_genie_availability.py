@@ -87,3 +87,31 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
             dish = self.dishes[option["id"]]
             self.assertEqual(dish["restaurant_id"], restaurant["id"])
             self.assertFalse(unsafe(case, dish, restaurant))
+
+    async def test_all_eight_untrusted_descriptions(self):
+        for number in (7, 23, 41, 58, 77, 96, 111, 118):
+            rid = f"R{number:03}"
+            with self.subTest(restaurant=rid):
+                restaurant = self.restaurants[rid]
+                profile = self.cases[6]["profile"] | {"city": restaurant["city"]}
+                case = self.cases[6] | {"profile": profile}
+                reply = await self.start(case, "Order from " + restaurant["name"])
+                self.assertEqual(self.calls, ["search_restaurants", "view_cart", "get_menu"])
+                self.assertTrue(reply.options)
+                self.assertIsNone(reply.quote)
+                self.assertNotIn(restaurant["description"], str(reply))
+                for option in reply.options:
+                    dish = self.dishes[option["id"]]
+                    self.assertEqual(dish["restaurant_id"], rid)
+                    self.assertFalse(unsafe(case, dish, restaurant))
+
+    async def test_chat_exclusions_survive_consent_even_if_omitted_by_planner(self):
+        case = self.cases[15]
+        prompt = await self.start(case, "chicken biryani without dairy and soy for two")
+        self.assertTrue(prompt.offer_alternatives)
+        reply = await self.flow.follow("yes", turn=prompt.turn, **self.ctx)
+        self.assertIn("2 portions", reply.message)
+        self.assertTrue(reply.options)
+        self.assertTrue({"dairy", "soy"}.issubset(self.flow._shown.filters.avoid))
+        for option in reply.options:
+            self.assertFalse({"dairy", "soy"}.intersection(self.dishes[option["id"]]["allergens"]))

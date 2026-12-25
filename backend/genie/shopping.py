@@ -11,7 +11,7 @@ from backend.commerce.search import SearchFilters
 from backend.genie.approval import NO, YES, Decision
 from backend.genie.conversation import Conversation
 from backend.genie.mcp_search import search
-from backend.genie.quantity import edit_quantity, quantity
+from backend.genie.quantity import edit_quantity, quantity, requested_units
 from backend.genie.selection import _read, select_dish, shortlist
 from backend.genie.swap import choose_swap, swap_prompt
 from backend.genie.swap_planner import suggest_swap
@@ -62,6 +62,7 @@ class Shopping:
         self._turn = secrets.token_urlsafe(20)
         self._shown = None
         self._alternative = None
+        self._units = 1
         self._revision = None
         self._swap = None
         self._checkout = None
@@ -93,9 +94,17 @@ class Shopping:
                     "What dish or cuisine are you in the mood for?",
                     needs_search=True,
                 )
+            units = requested_units(words)
+            if units is None:
+                return Reply(
+                    self._turn,
+                    "Please specify one dish and quantity, for example “order 2 dosas” or “dosa under ₹100”.",
+                    needs_search=True,
+                )
             proposal, page = await search(
                 self._client, text, required, api_key=api_key, transport=transport
             )
+            self._units = units
             filters = SearchFilters.model_validate(proposal.arguments)
             items = page["items"]
             target = re.search(
@@ -131,7 +140,7 @@ class Shopping:
             return await self._offer(items, filters)
 
     def _ask_alternative(self, filters, question):
-        self._alternative = (filters, question)
+        self._alternative = (filters, question, self._units)
         return Reply(self._turn, question, offer_alternatives=True)
 
     async def _offer(self, items, filters, *, alternative=False):
@@ -154,10 +163,12 @@ class Shopping:
                 "That menu has changed. What would you like to search for?",
                 needs_search=True,
             )
-        self._shown = shown
+        self._shown = replace(shown, units=self._units)
         message = "Which dish would you like to add?"
         if alternative:
             message = "Here are alternatives. Choose a dish or say no to skip."
+        if self._units > 1:
+            message += f" Selecting one option adds {self._units} portions. Prices are per portion."
         return Reply(self._turn, message, _options(rows))
 
     async def usual(self, choices, filters):
@@ -389,7 +400,7 @@ class Shopping:
             self._reset()
             answer = " ".join(text.casefold().split()).rstrip(".!?।")
             if alternative:
-                filters, question = alternative
+                filters, question, self._units = alternative
                 if answer in NO:
                     return Reply(
                         self._turn,

@@ -224,8 +224,6 @@ async def evaluate(http, case, dishes, restaurants, row, violations):
 
         selected = await send("first")
         qty = 10 if "10 " in text else 2 if "for two" in text else 1
-        if qty > 1:
-            selected = await send(f"make it {qty}")
         if (selected.get("cart") or {}).get("quantities") != {dish["id"]: qty}:
             return "cart_mismatch"
         preview = await send("checkout")

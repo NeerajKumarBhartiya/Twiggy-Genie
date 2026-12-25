@@ -20,6 +20,7 @@ class Shortlist:
     restaurant: str
     filters: SearchFilters = field(repr=False)
     dishes: tuple[tuple[str, int], ...]
+    units: int = 1
 
 
 async def _read(client, tool, args):
@@ -81,7 +82,7 @@ async def select_dish(client, shown: Shortlist, text: str, *, session_key, chat,
         {
             "action": "add",
             "dish_id": dish,
-            "quantity": 1,
+            "quantity": shown.units,
             "expected_revision": shown.revision,
         },
     )
