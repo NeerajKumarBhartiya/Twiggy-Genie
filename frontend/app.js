@@ -158,9 +158,20 @@ async function stream(res,trace) {
 }
 function search(text) {
   const filters={}, limits={};
-  const amount=text.match(/(?:under|below|less than)\s*₹?\s*([\d,]+)(?![\d,]|\s*min)/i);
-  const eta=text.match(/(\d+)\s*min/i);
-  if(amount) {filters.max_unit_paise=Number(amount[1].replaceAll(",",""))*100;limits.max_total_paise=filters.max_unit_paise-1;}
+  const prices = /\b(?:under|below|less\s+than)\s*(₹|rs\.?|inr)?\s*([+-]?[\d.,]+)/gi;
+  for (const m of text.matchAll(prices)) {
+    const after = text.slice(m.index + m[0].length);
+    if (!m[1] && /^\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)\b/i.test(after)) continue;
+    const raw = m[2].replace(/[,.]$/, "");
+    const valid = /^(?:\d+|\d{1,3},\d{3}|\d{1,2},\d{2},\d{3})(?:\.\d{1,2})?$/;
+    if (!valid.test(raw)) return null;
+    const [rs, fraction = ""] = raw.replaceAll(",", "").split(".");
+    const paise = Number(rs) * 100 + Number(fraction.padEnd(2, "0"));
+    if (paise < 2 || paise > 100000000) return null;
+    filters.max_unit_paise = Math.min(filters.max_unit_paise ?? paise, paise);
+    limits.max_total_paise = filters.max_unit_paise - 1;
+  }
+  const eta = text.match(/\b(\d+)\s*(?:mins?|minutes?)\b/i);
   if(limit) limits.max_total_paise=Math.min(limit,limits.max_total_paise??limit);
   if(eta) filters.max_eta_minutes=limits.max_eta_minutes=Number(eta[1]);
   return {chat,action:"search",text,filters,limits};
@@ -168,6 +179,11 @@ function search(text) {
 async function send(value) {
   const text=value.trim();
   if(!text||busy) return;
+  if (!turn && search(text) === null) {
+    welcome.remove();
+    say("Please check the amount. Try under ₹299.50.");
+    return;
+  }
   busy=true; ready=false;
   $("panel").classList.remove("open");
   welcome.remove();
