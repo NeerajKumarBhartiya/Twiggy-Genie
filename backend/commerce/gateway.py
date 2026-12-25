@@ -1,5 +1,7 @@
 """Stateless MCP transport alongside the commerce HTTP API."""
 
+import os
+import re
 from contextvars import ContextVar
 from datetime import datetime
 from typing import Annotated, Literal
@@ -8,6 +10,7 @@ from uuid import UUID
 import psycopg
 from fastapi.security import HTTPAuthorizationCredentials
 from mcp.server import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
@@ -284,7 +287,24 @@ async def cancel_order(order_id: UUID) -> TrackingResult:
     return await manage_order(order_id, cancel=True)
 
 
+def _render_security():
+    hostname = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+    if not hostname:
+        if "RENDER" in os.environ:
+            raise RuntimeError("Missing Render hostname")
+        return None
+
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*\.onrender\.com", hostname):
+        raise RuntimeError("Expected the assigned Render hostname")
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[hostname, hostname + ":443", "127.0.0.1:*"],
+        allowed_origins=["https://" + hostname, "https://" + hostname + ":443"],
+    )
+
+
 transport = server.streamable_http_app(
+    transport_security=_render_security(),
     streamable_http_path="/mcp",
     stateless_http=True,
     json_response=True,

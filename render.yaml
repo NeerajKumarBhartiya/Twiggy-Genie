@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: TWIGGY_DB_HOST
+        sync: false
+      - key: TWIGGY_DB_READER_PASSWORD
+        sync: false
+      - key: TWIGGY_DB_COMMERCE_PASSWORD
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
