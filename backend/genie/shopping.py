@@ -186,12 +186,41 @@ class Shopping:
             bounds[key] = min(value, bounds.get(key, value))
         return CheckoutLimits(**bounds)
 
-    async def _preview(self, revision, limits):
+    async def _preview(self, revision, limits, menu=None):
         limits = self._bounded(limits)
         guard = Conversation(self._session, self._chat)
         result = await _read(
             self._client, "preview_order", limits.model_dump(exclude_none=True)
         )
+        if result.get("status") == "REJECTED" and result.get("reason") in (
+            "total_limit_exceeded",
+            "eta_limit_exceeded",
+        ):
+            cart = await _read(self._client, "view_cart", {})
+            current = cart.get("revision")
+            if (
+                type(current) is not int
+                or current != revision
+                or not cart.get("quantities")
+                or cart.get("blocked_reason")
+            ):
+                return Reply(self._turn, "Your cart changed. Please review it again.")
+            # Restore editing only. A new preview is required for approval.
+            self._revision = revision
+            self._menu = menu
+            self._cart_limits = limits
+            message = "Delivery exceeds your time limit. Try a faster dish."
+            if result["reason"] == "total_limit_exceeded":
+                message = "Your cart exceeds your spending limit."
+                total = (cart.get("totals") or {}).get("total_paise")
+                if type(total) is int:
+                    message = f"Your cart total of ₹{total / 100:,.2f} exceeds your spending limit."
+                counts = list(cart["quantities"].values())
+                if len(counts) == 1 and counts[0] > 1:
+                    message += ' Try “Make it one” to reduce the quantity.'
+                else:
+                    message += " Try a cheaper dish."
+            return Reply(self._turn, message, cart=cart)
         if result.get("status") != "PREVIEW":
             return Reply(
                 self._turn, "Checkout unavailable. Please check your cart and limits."
@@ -371,7 +400,7 @@ class Shopping:
                     bounds.max_eta_minutes is None or bounds.max_eta_minutes > eta
                 ):
                     bounds = bounds.model_copy(update={"max_eta_minutes": eta})
-                return await self._preview(revision, bounds)
+                return await self._preview(revision, bounds, menu)
             if swap:
                 result = await choose_swap(self._client, swap, text, **context)
                 if result.endswith("?"):

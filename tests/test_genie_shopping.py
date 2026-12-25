@@ -2,6 +2,7 @@ import asyncio
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
+from backend.commerce.preview import CheckoutLimits
 from backend.commerce.search import SearchFilters
 from backend.genie.planner import SearchProposal
 from backend.genie.shopping import Shopping
@@ -209,6 +210,64 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
     async def preview_cart(self):
         saved = await self.flow.review_cart("R001", SearchFilters())
         return await self.flow.follow("checkout", turn=saved.turn, **self.ctx)
+
+    async def test_edit_after_budget_rejection(self):
+        self.checkout_mock(27200)
+        self.cart = {
+            "revision": 2,
+            "quantities": {"D0001": 2},
+            "totals": {"total_paise": 54400},
+        }
+        limits = CheckoutLimits(max_total_paise=29999, max_eta_minutes=30)
+
+        def tool(name, args):
+            if name == "preview_order":
+                self.assertEqual(args, limits.model_dump(exclude_none=True))
+                if self.cart["revision"] == 3:
+                    self.preview["quote"].update(revision=3, limits=args)
+                    return Mock(
+                        structured_content=self.preview,
+                        model_dump=Mock(return_value={}),
+                    )
+                return Mock(
+                    structured_content={
+                        "status": "REJECTED",
+                        "reason": "total_limit_exceeded",
+                    },
+                    model_dump=Mock(return_value={}),
+                )
+            return self.tool(name, args)
+
+        self.client.call_tool.side_effect = tool
+        saved = await self.flow.review_cart("R001", SearchFilters())
+        reply = await self.flow.follow(
+            "checkout", turn=saved.turn, limits=limits, **self.ctx
+        )
+        self.assertIn("₹544.00", reply.message)
+        self.assertIsNone(reply.quote)
+        self.assertEqual(reply.cart, self.cart)
+        edited = await self.flow.follow("Make it one", turn=reply.turn, **self.ctx)
+        self.assertEqual(edited.cart["quantities"], {"D0001": 1})
+        self.assertEqual(len(self.writes), 1)
+        retry = await self.flow.follow("checkout", turn=edited.turn, **self.ctx)
+        self.assertEqual(retry.quote["totals"]["total_paise"], 27200)
+        self.assertIn("Reply yes or no", retry.message)
+        self.assertFalse(self.placements)
+
+    async def test_rejected_preview_with_changed_cart(self):
+        saved = await self.flow.review_cart("R001", SearchFilters())
+        self.cart = {"revision": 1, "quantities": {"D0001": 2}}
+        self.client.call_tool.side_effect = [
+            Mock(
+                structured_content={"status": "REJECTED", "reason": "eta_limit_exceeded"},
+                model_dump=Mock(return_value={}),
+            ),
+            self.tool("view_cart", {}),
+        ]
+        reply = await self.flow.follow("checkout", turn=saved.turn, **self.ctx)
+        self.assertIsNone(reply.cart)
+        await self.flow.follow("Make it one", turn=reply.turn, **self.ctx)
+        self.assertFalse(self.writes)
 
     async def test_checkout_declines(self):
         self.checkout_mock()
