@@ -216,6 +216,13 @@ async def plan_search(
         or " " in api_key
     ):
         raise PlanningError("Invalid credential format")
+    if dialogue and dialogue.simple_preferences and not required.dish and not required.cuisine and re.fullmatch(
+        r"(?:(?:mai|main|mujhe) )?(?:kuchh? )?(?:meetha|mitha|मीठा|dessert)(?: dish| chahiye)?[.!।]?",
+        text.strip().casefold(),
+    ):
+        args = required.model_dump(exclude_none=True, exclude_unset=True)
+        args["cuisine"] = "Desserts"
+        return SearchProposal(checked_search("search_restaurants", args, required), None, None)
     # Only answer a standalone taste choice locally if no free-form request is pending.
     if dialogue and dialogue.simple_preferences and re.fullmatch(
         r"(?:something )?spicy(?: please)?[.!]?|(?:kuch )?(?:teekha|tikha)[.!]?|(?:कुछ )?तीखा[।!]?",

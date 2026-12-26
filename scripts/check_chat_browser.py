@@ -57,6 +57,9 @@ def check(browser, width, height):
     for text, expected in [
         ("Hi", "Hi! What are you craving today?"),
         ("Hi, kaise ho?", "Aap kaise ho?"),
+        ("aap kaise ho", "Aap kaise ho?"),
+        ("nahi yaar", "jab mann ho bata dena"),
+        ("Kuchh nahi", "jab mann ho bata dena"),
         ("Hey, kya kar rahe ho?", "Aaj kya scene hai?"),
         ("I am hungry", "What sounds good right now"),
         ("Mujhe bhook lagi hai", "Kuch teekha, halka ya meetha"),

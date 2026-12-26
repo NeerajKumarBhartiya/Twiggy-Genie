@@ -6,6 +6,9 @@ import re
 import secrets
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from math import ceil
+
+from backend.commerce.lifecycle import STAGES
 
 from backend.commerce.preview import CheckoutLimits, CheckoutQuote
 from backend.commerce.search import SearchFilters
@@ -475,6 +478,14 @@ class Shopping:
             return Reply(self._turn, "Please check the order status again.")
         allowed = stage in {"PLACED", "ACCEPTED"} and state.get("cancellable") is True
         message = labels[stage]
+        if not ask and stage not in {"DELIVERED", "CANCELLED"}:
+            try:
+                elapsed = (datetime.now(UTC) - datetime.fromisoformat(state["placed_at"])).total_seconds()
+                if 0 <= elapsed < STAGES[-1][0]:
+                    seconds = ceil(STAGES[-1][0] - elapsed)
+                    message += f" Simulated delivery in about {seconds} seconds."
+            except (KeyError, ValueError, TypeError, OverflowError):
+                pass  # Show the verified stage without guessing a time.
         if ask and allowed:
             self._cancel = oid
             message = f"Cancel your latest order ending in {oid[-6:]}? Reply yes or no."
@@ -538,7 +549,12 @@ class Shopping:
                 ):
                     return await self._order_update(cancel=True)
                 return Reply(self._turn, "I did not send a cancellation request.")
-            if answer in {
+            if re.fullmatch(
+                r"(?:aur )?kitna (?:time|samay|waqt) lagega|(?:order )?kab (?:aayega|ayega)|"
+                r"कितना (?:समय|टाइम) लगेगा|ऑर्डर कब आएगा|eta|"
+                r"how (?:much time|long) (?:will it|it (?:will|wale)) take|"
+                r"when will (?:it|my order) arrive", answer
+            ) or answer in {
                 "track order",
                 "track my order",
                 "where is my order",

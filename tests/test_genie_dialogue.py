@@ -213,3 +213,15 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("question_validation", str(logs.output))
         self.assertNotIn("Dosa", str(logs.output))
         self.client.call_tool.assert_not_awaited()
+
+    async def test_hinglish_dessert_keeps_price_and_exclusions(self):
+        page = {"items": [], "total": 0, "offset": 0, "limit": 100}
+        self.client.call_tool.return_value = Mock(structured_content=page,
+                                                 model_dump=Mock(return_value={}))
+        for text in ("Mai Meetha", "Meetha Dish", "Kuchh meetha"):
+            await self.ask(text, SearchFilters(max_unit_paise=18000, avoid=["peanut"]))
+            self.client.call_tool.assert_awaited_with(
+                "search_restaurants", {"cuisine": "Desserts", "max_unit_paise": 18000,
+                                       "avoid": ["peanut"], "limit": 100}
+            )
+        self.assertFalse(self.requests)

@@ -331,6 +331,7 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
                 "order": {
                     "order_id": placed.order_id,
                     "status": self.stage,
+                    "placed_at": getattr(self, "order_time", None),
                     "cancellable": self.stage == "ACCEPTED",
                 },
             }
@@ -338,6 +339,21 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
 
         self.client.call_tool.side_effect = manage
         return placed
+
+    async def test_eta_questions_are_read_only(self):
+        from datetime import UTC, datetime, timedelta
+
+        reply = await self.placed()
+        self.order_time = (datetime.now(UTC) - timedelta(seconds=30)).isoformat()
+        for question in ("Kitna Time lagega", "How much time it wale take",
+                         "कितना टाइम लगेगा?", "How long will it take?"):
+            reply = await self.flow.follow(question, turn=reply.turn, **self.ctx)
+            self.assertIn("Simulated delivery in about", reply.message)
+            self.assertEqual(reply.status, "ACCEPTED")
+        self.stage = "DELIVERED"
+        reply = await self.flow.follow("ETA?", turn=reply.turn, **self.ctx)
+        self.assertEqual(reply.message, "Order delivered.")
+        self.assertEqual(self.calls, ["track_order"] * 5)
 
     async def test_order_scope(self):
         placed = await self.placed()

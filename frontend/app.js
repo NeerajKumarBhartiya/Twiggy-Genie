@@ -40,9 +40,9 @@ const usual=$("usual"); // Keep the reference while the welcome panel is detache
 let language="en";
 function detectLanguage(text) {
   if(/[\u0900-\u0963]/.test(text)) language="hi";
-  else if (/\b(namaste|namaskar|kya|rahe|kaisi|tum|mujhe|mujhko|pata|yaar|kharab|kam|mann|aaj|bhookh?|bhukh?|kuch|khaun|khana|chahiye|batao|dikhao|karo|kar do|wala|wali|bina|nahi|kaise|shukriya|dhanyavaad|rupaye|se kam|ke andar|teekha|tikha|hai)\b/i.test(text))
+  else if (/\b(aap|kitna|lagega|meetha|kuchh|namaste|namaskar|kya|rahe|kaisi|tum|mujhe|mujhko|pata|yaar|kharab|kam|mann|aaj|bhookh?|bhukh?|kuch|khaun|khana|chahiye|batao|dikhao|karo|kar do|wala|wali|bina|nahi|kaise|shukriya|dhanyavaad|rupaye|se kam|ke andar|teekha|tikha|hai)\b/i.test(text))
     language="mix";
-  else if (/^(?:(?:actually|okay|ok|well|instead|yes)[, ]+)*(?:something|anything|spicy|hi|hello|hey|thanks|thank you|help|how are you|i am|i'm|i want|find|show|please|can you|make it|in english)\b/i.test(text))
+  else if (/^(?:(?:actually|okay|ok|well|instead|yes)[, ]+)*(?:something|anything|spicy|hi|hello|hey|thanks|thank you|help|how are you|how much time|how long|when will|i am|i'm|i want|find|show|please|can you|make it|in english)\b/i.test(text))
     language="en";
 }
 function tr(en,hi,mix) {
@@ -93,6 +93,9 @@ const phrases=new Map([
 function translated(s) {
   if(language==="en") return s;
   const local=(hi,mix)=>tr(s,hi,mix);
+  const eta=s.match(/^(.+) Simulated delivery in about (\d+) seconds\.$/);
+  if(eta) return translated(eta[1])+local(` सिमुलेटेड डिलीवरी में लगभग ${eta[2]} सेकंड बाकी हैं।`,
+    ` Demo delivery mein lagbhag ${eta[2]} seconds baaki hain.`);
   if(phrases.has(s)) return local(...phrases.get(s));
   if(/^(?:Namaste|Hi)! (?:What are you craving today|You can continue|What.+your budget in rupees|Your cart is saved)/.test(s)) {
     if(turn) return local("नमस्ते! पिछली बातचीत जारी रख सकते हैं।","Namaste! Jahan ruke the, wahin se aage badhein?");
@@ -229,6 +232,9 @@ function stopTracking() {
 function paintOrder(view,stage) {
   const index=stages.findIndex(([key])=>key===stage);
   if(index<0 && stage!=="CANCELLED") throw new Error("Unknown stage");
+  if(view.index!==undefined && (view.index<0 || (index>=0 && index<view.index))) return;
+  view.index=index;
+  view.stage=stage;
   view.title.textContent=index<0?"Order cancelled":stages[index][1];
   view.caption.textContent=index<0?"Cancelled":index===4?"Complete":"Live · "+(index+1)+" of 5";
   view.steps.hidden=index<0;
@@ -236,7 +242,7 @@ function paintOrder(view,stage) {
   if(index<0 || index>=2) view.cancel.hidden=true;
   if(index<0 || index===4) view.check.hidden=true;
 }
-async function followOrder(id,stage) {
+async function followOrder(id,stage,retries=2) {
   stopTracking();
   const card=add($("log"),"section","","delivery");
   const header=add(card,"div","","delivery-head");
@@ -268,7 +274,11 @@ async function followOrder(id,stage) {
     if(!check.hidden) throw new Error("Tracking interrupted");
   } catch {
     controller.abort();
-    if(tracking===view) caption.textContent="Paused · tap Track order";
+    if(tracking!==view || check.hidden) return;
+    caption.textContent="Paused · tap Track order";
+    if(retries>0) setTimeout(()=>{
+      if(tracking===view && !busy && !check.hidden) void followOrder(id,view.stage,retries-1);
+    },3000);
   }
 }
 function reply(r) {
@@ -379,6 +389,13 @@ function opening(text) {
       return {message:hello+" Your cart is saved. Review it or tell me what else you’d like."};
     return {message:hello+" What are you craving today?"};
   }
+  // Decline a suggestion locally. Active approvals always go to the server.
+  if(!turn && /^(?:no(?: thanks)?|nope|nahi(?: yaar)?|nahin|kuchh? nahi|नहीं|कुछ नहीं)$/.test(words)) {
+    budgetFor="";
+    document.querySelectorAll(".suggestion").forEach(b=>b.disabled=true);
+    return {message:tr("No problem. I’ll pause here.", "ठीक है, जब मन हो तब बताइए।",
+      "Theek hai, jab mann ho bata dena.")};
+  }
   if(/^(thanks|thank you|thank you so much|shukriya|dhanyavaad|धन्यवाद)$/.test(words))
     return {message:"You’re welcome!"};
   if(/^(?:(?:hi|hey|hello)[, ]+)?(?:kya kar (?:rahe|rahi) ho|kya chal raha hai|क्या कर रहे हो|क्या चल रहा है|what are you doing|what['’]?s up)$/.test(words)) {
@@ -389,7 +406,7 @@ function opening(text) {
       "बस, आज के खाने की बात करते हैं! क्या खाने का मन है?",
       "Bas, khaane ki baat karne ko ready hoon! Aaj kya scene hai?")};
   }
-  if(/^(?:(?:hi|hey|hello|namaste|नमस्ते)[, ]+)?(?:कैसे हो|how are you|kaise ho|kya haal hai)$/.test(words))
+  if(/^(?:(?:hi|hey|hello|namaste|नमस्ते)[, ]+)?(?:कैसे हो|आप कैसे हैं|how are you|(?:aap |tum )?kaise (?:ho|hain)|kya haal hai)$/.test(words))
     return {message:turn?"I’m ready to help. We can continue where we left off.":
       budgetFor?"I’m ready to help. What’s your budget in rupees?":
       tr("Hi! I’m ready to help. How’s your day going?", "नमस्ते! आप कैसे हैं?", "Hi! Main badhiya hoon. Aap kaise ho?")};
@@ -397,6 +414,10 @@ function opening(text) {
     return {message:"I can find food, edit your cart and track simulated orders. Try “spicy veg under ₹300”."};
   // Leave real selections, quantity changes and confirmations to the server.
   if(turn) return {query:text};
+  if(/^(?:(?:mai|main|mujhe) )?(?:kuchh? )?(?:meetha|mitha|मीठा)(?: dish| chahiye)?$/.test(words)) {
+    budgetFor="";
+    return {query:text};
+  }
   if(/^(?:मुझे )?(?:कुछ )?(?:तीखा|हल्का|मीठा)(?: खाना है)?$/.test(words) ||
       /^(?:mujhe )?(?:kuch )?(?:teekha|halka|meetha)(?: khana hai)?$/.test(words)) {
     budgetFor=words;
