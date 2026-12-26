@@ -67,6 +67,83 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
         with patch("backend.genie.mcp_search.plan_search", return_value=proposal):
             return await self.flow.find(text, required, api_key="fixture")
 
+    async def test_personalized_browse_respects_constraints(self):
+        from backend.genie.planner import Dialogue
+
+        await self.start(self.cases[6], "show restaurants")
+        self.flow.preferences.votes = {rid: 1 for rid in self.restaurants}
+        for query in ("Picks for me", "Quick bite", "Family dinner", "Comfort food", "ghar jaisa"):
+            self.calls.clear()
+            filters = SearchFilters(max_unit_paise=35000, avoid=["dairy"], max_eta_minutes=50)
+            listing = await self.flow.find(query, filters, api_key="fixture", dialogue=Dialogue())
+            self.assertEqual(self.calls, ["search_restaurants"])
+            self.assertTrue(listing.restaurants)
+            for row in listing.restaurants:
+                self.assertNotIn("description", row)
+                self.assertNotIn("_bonus", row)
+                self.assertIn("liked", row["reasons"])
+            menu = await self.flow.follow("1", turn=listing.turn, **self.ctx)
+            self.assertTrue(menu.options)
+            for option in menu.options:
+                dish = self.dishes[option["id"]]
+                self.assertFalse({"dairy", "peanut"}.intersection(dish["allergens"]))
+                self.assertLessEqual(option["price_paise"], 35000)
+                self.assertLessEqual(option["eta_minutes"], 50)
+            self.assertNotIn("add_to_cart", self.calls)
+
+    def test_all_catalogue_branch_names(self):
+        from backend.genie.mcp_search import restaurant_request
+
+        for restaurant in self.restaurants.values():
+            name = restaurant["name"]
+            for prefix in ("Order from ", "Show me ", "Menu for "):
+                self.assertEqual(restaurant_request(prefix + name), (name.casefold(), True))
+
+    async def test_direct_lookup_bypasses_model_and_requires_consent(self):
+        from backend.genie.planner import Dialogue
+
+        case = self.cases[6]
+        await self.start(case, case["text"])
+        for text in (case["text"], "Show me Spice House 7 in Bengaluru", "Order from Blue Cafe 42"):
+            self.calls.clear()
+            with patch("backend.genie.mcp_search.plan_search", side_effect=AssertionError):
+                reply = await self.flow.find(text, SearchFilters(), api_key="fixture", dialogue=Dialogue())
+            self.assertTrue(reply.offer_alternatives)
+            unsure = await self.flow.follow("maybe", turn=reply.turn, **self.ctx)
+            self.assertTrue(self.flow.awaiting_restaurants)
+            self.assertEqual(self.calls, ["search_restaurants"])
+            listing = await self.flow.follow("yes", turn=unsure.turn, **self.ctx)
+            self.assertTrue(listing.restaurants)
+            self.assertEqual(self.calls, ["search_restaurants"] * 2)
+
+    async def test_constraint_survives_budget_clarification(self):
+        from backend.genie.planner import Clarification, Dialogue, SearchProposal
+
+        await self.start(self.cases[6], self.cases[6]["text"])
+        self.calls.clear()
+        dialogue = Dialogue()
+        steps = [Clarification("Budget?", "budget"), SearchProposal({"max_unit_paise": 50000}, None, None)]
+        with patch("backend.genie.mcp_search.plan_search", side_effect=steps):
+            first = await self.flow.find("dessert from Blue Cafe 42 without peanuts",
+                                         SearchFilters(), api_key="fixture", dialogue=dialogue)
+            self.assertTrue(first.needs_search)
+            result = await self.flow.find("500", SearchFilters(max_unit_paise=50000),
+                                          api_key="fixture", dialogue=dialogue)
+        self.assertTrue(result.offer_alternatives)
+        self.assertEqual(self.calls, ["search_restaurants"])
+        listing = await self.flow.follow("no", turn=result.turn, **self.ctx)
+        self.assertFalse(listing.restaurants)
+        self.assertEqual(self.calls, ["search_restaurants"])
+
+    async def test_real_branch_matches_only_its_menu(self):
+        await self.start(self.cases[6], self.cases[6]["text"])
+        menu = await self.flow.find("Show me Dosa Junction 7", SearchFilters(), api_key="fixture")
+        self.assertTrue(menu.options)
+        for option in menu.options:
+            dish = self.dishes[option["id"]]
+            self.assertEqual(dish["restaurant_id"], "R007")
+            self.assertNotIn("peanut", dish["allergens"])
+
     async def test_unavailable_requests_wait_for_consent(self):
         for number in (5, 6, 15, 20, 29, 34):
             with self.subTest(case=number):
@@ -241,3 +318,48 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
             self.assertLessEqual(option["price_paise"], 35000)
             self.assertLessEqual(option["eta_minutes"], 50)
         self.assertFalse(menu.cart)
+
+
+class NamedLookupTests(unittest.IsolatedAsyncioTestCase):
+    def test_prices_are_not_branch_numbers(self):
+        from backend.genie.mcp_search import restaurant_request
+
+        for text in ("show dosa under 300", "find desserts for 2", "show biryani below 500"):
+            self.assertEqual(restaurant_request(text), ("", False))
+        self.assertEqual(restaurant_request("show dosa from Cafe Blue 12"), ("cafe blue 12", False))
+
+
+class TasteTests(unittest.TestCase):
+    def ranked(self, votes=None, context="", recent=()):
+        from backend.genie.recommendations import Preferences
+
+        rows = [dict(restaurant_id=rid, restaurant_name=rid, cuisine=cuisine,
+                     min_price_paise=12000, fastest_eta_minutes=20, restaurant_rating=4.5)
+                for rid, cuisine in (("R001", "Chinese"), ("R002", "Healthy"), ("R003", "Healthy"))]
+        prefs = Preferences(votes=votes or {}, recent=recent, context=context)
+        return prefs.rank(rows, SearchFilters(), "more", set())
+
+    def test_feedback_isolated_and_reversible(self):
+        rows = self.ranked({"R003": 1}, "quick")
+        self.assertEqual(rows[0]["restaurant_id"], "R003")
+        self.assertIn("taste", next(r for r in rows if r["restaurant_id"] == "R002")["reasons"])
+        self.assertEqual(self.ranked(context="quick")[0]["restaurant_id"], "R001")
+        rows = self.ranked({"R003": -1}, "quick", ("R003",))
+        self.assertEqual(rows[-1]["restaurant_id"], "R003")
+        self.assertNotIn("ordered", rows[-1]["reasons"])
+
+    def test_clock_and_explicit_occasions(self):
+        from backend.genie.recommendations import meal_period, occasion
+
+        self.assertEqual([meal_period(h) for h in (4, 5, 11, 16, 19, 23)],
+                         ["", "breakfast", "lunch", "snack", "dinner", ""])
+        self.assertEqual(occasion("दोस्त नहीं, घर जैसा"), "comfort")
+        self.assertEqual(occasion("friends ke saath"), "group")
+        self.assertEqual(self.ranked(context="breakfast")[0]["cuisine"], "Healthy")
+        self.assertEqual(self.ranked(context="dinner")[0]["cuisine"], "Chinese")
+
+    def test_context_does_not_swallow_food_constraints(self):
+        from backend.genie.recommendations import discovery_mode
+
+        for words in ("quick bite without peanuts", "family dinner under 300", "comfort food no eggs"):
+            self.assertIsNone(discovery_mode(words))

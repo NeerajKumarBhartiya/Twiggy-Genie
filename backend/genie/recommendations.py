@@ -1,4 +1,5 @@
 """Per-chat ranking over filtered MCP results. Never ingest catalogue descriptions."""
+from datetime import datetime, timedelta, timezone
 import re
 import secrets
 from dataclasses import dataclass, field
@@ -22,7 +23,53 @@ def mode_for(text):
     return next((key for key, forms in MODES.items() if text in forms), None)
 
 
+# Soft signals only. Never turn an inferred mood into a dietary rule.
+OCCASIONS = {
+    "quick": r"quick (?:bite|lunch|meal)|in a hurry|jaldi kuch|जल्दी कुछ",
+    "group": r"family dinner|group meal|party|friends ke saath|परिवार के साथ",
+    "comfort": r"comfort food|rough day|feeling low|ghar jaisa|घर जैसा",
+    "sweet": r"sweet tooth|sweet cravings?|something sweet|meetha|मीठा",
+    "light": r"light meal|something light|kuch halka|कुछ हल्का",
+    "breakfast": r"breakfast|nashta|नाश्ता",
+    "lunch": r"lunch|dopahar ka khana|दोपहर का खाना",
+    "snack": r"evening snacks?|snacks?|shaam ka nashta|शाम का नाश्ता",
+    "dinner": r"dinner|raat ka khana|रात का खाना",
+}
+# Cuisine affinities are heuristics, not claims about individual dishes.
+AFFINITY = {
+    "breakfast": {"South Indian", "Healthy"},
+    "lunch": {"North Indian", "South Indian", "Biryani"},
+    "snack": {"Street Food", "Desserts"},
+    "dinner": {"North Indian", "Biryani", "Chinese", "Seafood"},
+    "comfort": {"North Indian", "South Indian", "Biryani"},
+    "sweet": {"Desserts"}, "light": {"Healthy"},
+}
+
+
+def meal_period(hour):
+    if 5 <= hour < 11:
+        return "breakfast"
+    if 11 <= hour < 16:
+        return "lunch"
+    if 16 <= hour < 19:
+        return "snack"
+    return "dinner" if 19 <= hour < 23 else ""
+
+
+def occasion(words, *, exact=False):
+    for key, pattern in OCCASIONS.items():
+        if exact:
+            if re.fullmatch(r"(?:(?:suggest|recommend|show)(?: me)? restaurants for |i need (?:a )?)?(?:"
+                            + pattern + r")", words):
+                return key
+        elif re.search(r"(?:^|[ ,])(?:" + pattern + r")(?=$|[ ,.!?।])", words):
+            return key
+    return ""
+
+
 def discovery_mode(words):
+    if occasion(words, exact=True) in {"quick", "group", "comfort"} or words in {"picks for me", "what should i eat now"}:
+        return "more"
     if mode_for(words) == "surprise":
         return "surprise"
     if words in {"show restaurants", "suggest restaurants", "restaurants", "restaurant dikhao",
@@ -49,6 +96,9 @@ class Preferences:
     seen: set = field(default_factory=set)
     excluded: set = field(default_factory=set)
     cuisines: set = field(default_factory=set)
+
+    votes: dict = field(default_factory=dict, repr=False)
+    context: str = ""
 
     def record(self, rows):
         for row in rows:
@@ -81,6 +131,43 @@ class Preferences:
         high = filters.max_unit_paise or max(r["min_price_paise"] for r in pool) or 1
         slow = max(r["fastest_eta_minutes"] for r in pool) or 1
         depth = max(r["matching_dishes"] for r in pool) or 1
+        # Learn cuisine affinity only from eligible rows, never descriptions.
+        taste = {}
+        for row in pool:
+            rid, cuisine = row["restaurant_id"], row["cuisine"]
+            weight = self.votes.get(rid, int(rid in (self.recent or ())))
+            taste[cuisine] = taste.get(cuisine, 0) + weight
+        period = self.context or meal_period(datetime.now(timezone(timedelta(hours=5, minutes=30))).hour)
+        for row in pool:
+            rid, cuisine = row["restaurant_id"], row["cuisine"]
+            vote = self.votes.get(rid, 0)
+            reasons = []
+            bonus = 0
+            if vote == 1:
+                reasons.append("liked")
+                bonus += 18
+            elif not vote and rid in (self.recent or ()):
+                reasons.append("ordered")
+            elif not vote and taste[cuisine] > 0:
+                reasons.append("taste")
+            bonus += max(-6, min(6, 3 * taste[cuisine]))
+            if cuisine in AFFINITY.get(period, ()):
+                reasons.append(period)
+                bonus += 12 if self.context else 4
+            if period == "quick":
+                bonus += 28 * (1 - row["fastest_eta_minutes"] / slow)
+                reasons.append("quick")
+            elif period == "group":
+                bonus += 20 * row["matching_dishes"] / depth
+                reasons.append("group")
+            if filters.max_unit_paise:
+                row["price_cap"] = filters.max_unit_paise
+            row["reasons"] = reasons
+            row["_bonus"] = bonus
+
+        def display(row):
+            return {k: v for k, v in row.items() if k != "_bonus"}
+
         chosen = []
         while pool and len(chosen) < 3:
             cuisines = {r["cuisine"] for r in chosen}
@@ -89,17 +176,19 @@ class Preferences:
                 rid = r["restaurant_id"]
                 # Count only dishes already matching the active filters.
                 match = r["matching_dishes"] / depth
-                points = (30 * match + 20 * (1 - r["min_price_paise"] / high)
+                points = (r["_bonus"] + 30 * match + 20 * (1 - r["min_price_paise"] / high)
                           + 20 * r["restaurant_rating"] / 5
                           + 15 * (1 - r["fastest_eta_minutes"] / slow)
-                          + 10 * (rid in (self.recent or ()))
+                          + 10 * (rid in (self.recent or ()) and not self.votes.get(rid))
                           + 5 * (r["cuisine"] not in cuisines))
-                return (rid in self.seen, r["min_price_paise"] if mode == "cheap" else 0,
+                return (self.votes.get(rid) == -1, rid in self.seen, r["min_price_paise"] if mode == "cheap" else 0,
                         -points, rid)
 
             pool.sort(key=score)
             if mode == "surprise":
                 fresh = [r for r in pool if r["restaurant_id"] not in self.seen]
-                return [secrets.choice((fresh or pool)[:3])]
-            chosen.append(pool.pop(0))
+                options = fresh or pool
+                preferred = [r for r in options if self.votes.get(r["restaurant_id"]) != -1]
+                return [display(secrets.choice((preferred or options)[:3]))]
+            chosen.append(display(pool.pop(0)))
         return chosen

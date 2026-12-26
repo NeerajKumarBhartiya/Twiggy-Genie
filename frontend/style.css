@@ -82,3 +82,12 @@ button {
 .venue-pick:hover span,.venue-pick:hover small {color:inherit}
 .browse-actions {display:flex; gap:6px; flex-wrap:wrap; margin:10px 0}
 .browse-actions .action,.venue .venue-skip {font-size:13px; padding:8px 10px; margin:0; border-radius:18px}
+.pick-ideas,.rating-controls {display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+.pick-ideas {margin:14px 0}
+.pick-ideas button,.rating-controls .action {font-size:13px; padding:8px 12px; border:1px solid #ddc9b7; border-radius:18px}
+.pick-ideas button:hover,.rating-controls button[aria-pressed=true] {background:#8d340e; color:white}
+.venue {display:grid; grid-template-columns:minmax(0,1fr) auto; padding:6px 0}
+.venue .venue-pick {width:100%}
+.venue-pick .reason {color:#25634e; font-weight:600}
+.rating-controls {grid-column:1/-1}
+.rating-controls small {font-size:12px}

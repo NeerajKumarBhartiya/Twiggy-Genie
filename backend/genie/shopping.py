@@ -14,9 +14,9 @@ from backend.commerce.preview import CheckoutLimits, CheckoutQuote
 from backend.commerce.search import SearchFilters
 from backend.genie.approval import NO, YES, Decision
 from backend.genie.conversation import Conversation
-from backend.genie.mcp_search import explicit_exclusions, search
+from backend.genie.mcp_search import explicit_exclusions, restaurant_request, search
 from backend.genie.planner import Clarification, PlanningError
-from backend.genie.recommendations import Preferences, asks_for_list, discovery_mode, mode_for, selected
+from backend.genie.recommendations import Preferences, asks_for_list, discovery_mode, mode_for, occasion, selected
 from backend.genie.quantity import edit_quantity, quantity, requested_units
 from backend.genie.selection import MenuFilters, _menu, _read, select_dish, shortlist
 from backend.genie.swap import choose_swap, swap_prompt
@@ -117,7 +117,14 @@ class Shopping:
         async with self._lock:
             self._reset()
             words = " ".join(text.casefold().split()).rstrip(".!?")
-            discovery = discovery_mode(words)
+            target, _ = restaurant_request(text)
+            if dialogue:
+                target = target or dialogue.restaurant
+                dialogue.restaurant = target
+            hint = occasion(words)
+            if hint or not (dialogue and (dialogue.history or dialogue.recovering)):
+                self.preferences.context = hint
+            discovery = None if target else discovery_mode(words)
             if discovery and (not dialogue or (not dialogue.history and not dialogue.recovering)):
                 filters = MenuFilters.model_validate(required.model_dump(exclude_unset=True))
                 if dialogue:
@@ -238,15 +245,11 @@ class Shopping:
                 filters = MenuFilters.model_validate(proposal.arguments)
                 filters._skip_paneer = True
             items = page["items"]
-            target = re.search(
-                r"\bfrom\s+([\w &'’.-]+?)(?=,|[?!]|$)", text, re.IGNORECASE
-            )
             if target:
-                requested = " ".join(target[1].casefold().split()).rstrip(".")
                 items = [
                     item
                     for item in items
-                    if item["restaurant_name"].casefold() == requested
+                    if item["restaurant_name"].casefold() == target
                 ]
                 if not items:
                     self._named = True
@@ -620,6 +623,7 @@ class Shopping:
                         needs_search=True,
                     )
                 if answer not in YES:
+                    self._named = named
                     return self._ask_alternative(filters, question)
                 # Consent authorizes one fresh read, never selection or checkout.
                 args = filters.model_dump(exclude_none=True, exclude_unset=True)

@@ -63,6 +63,7 @@ class Dialogue:
     """Only unresolved meal preferences from this authenticated chat."""
     history: tuple[tuple[str, str], ...] = field(default=(), repr=False)
     language: str = "en"
+    restaurant: str = field(default="", repr=False)
     topic: str = ""
     exclusions: set[str] = field(default_factory=set, repr=False)
     units: int = 1

@@ -59,11 +59,39 @@ def explicit_exclusions(text: str) -> set[str]:
     }
 
 
+# Catalogue names have a numeric branch suffix. Only bypass planning for
+# unambiguous menu requests with no extra free-form food constraints.
+_BRANCH = r"([a-z][a-z&'’.-]*(?: [a-z&'’.-]+){0,6} [0-9]{1,4})"
+_DIRECT = re.compile(
+    r"(?:please )?(?:order from|show me|show|find|menu for|show me the menu for) "
+    + _BRANCH + r"(?: in (?:bengaluru|chennai|delhi|hyderabad|mumbai|pune))?"
+    r"(?:,? whatever they recommend)?"
+)
+
+
+def restaurant_request(text):
+    words = " ".join(text.casefold().split()).rstrip(".!?")
+    direct = _DIRECT.fullmatch(words)
+    if direct and not re.search(
+        r"\b(?:from|under|below|within|for|budget|upto|to|than|max|around|in|at|without|no)\b",
+        direct[1],
+    ):
+        return direct[1], True
+    branch = re.search(r"\bfrom " + _BRANCH + r"\b", words)
+    if branch:
+        return branch[1], False
+    other = re.search(r"\bfrom ([\w &'’.-]+?)(?=,|[?!]|$)", words)
+    return (other[1].strip(), False) if other else ("", False)
+
+
 async def search(
     client, text: str, required: SearchFilters, *, api_key: str, transport=None, dialogue=None
 ) -> tuple[SearchProposal, dict]:
     """Only search is permitted. Leave saved profile enforcement to commerce."""
-    proposal = await plan_search(text, required, api_key=api_key, transport=transport, dialogue=dialogue)
+    if restaurant_request(text)[1] and not (dialogue and (dialogue.history or dialogue.recovering)):
+        proposal = SearchProposal(required.model_dump(exclude_none=True, exclude_unset=True), None, None)
+    else:
+        proposal = await plan_search(text, required, api_key=api_key, transport=transport, dialogue=dialogue)
     arguments = checked_search("search_restaurants", proposal.arguments, required)
     avoid = explicit_exclusions(text)
     if dialogue:

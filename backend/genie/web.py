@@ -6,7 +6,7 @@ from contextlib import aclosing
 from contextvars import ContextVar
 from dataclasses import dataclass
 from time import monotonic
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 import httpx2
@@ -35,6 +35,9 @@ class Message(BaseModel):
     chat: UUID
     language: Literal["en", "hi", "mix"] | None = None
     fresh: bool = False
+    # Untrusted display preferences. Never passed to the planner or commerce.
+    votes: dict[Annotated[str, Field(pattern=r"^R[0-9]{3}$")],
+                Annotated[int, Field(strict=True, ge=-1, le=1)]] = Field(default_factory=dict, max_length=120)
     action: Literal["search", "reply", "resume"]
     text: str = Field(min_length=1, max_length=500, strict=True)
     turn: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{20,64}$")
@@ -109,6 +112,7 @@ async def _run(state, body, key, token, port):
                 if body.action != "search" or body.fresh or not body.language:
                     state.dialogue = None
                 prefs = state.shopping.preferences
+                prefs.votes = body.votes
                 words = " ".join(body.text.casefold().split()).rstrip(".!?।")
                 if prefs.recent is None and (
                     mode_for(words) or discovery_mode(words) or asks_for_list(words)

@@ -38,10 +38,13 @@ def check(browser, width, height):
             if data.get("text") in {"show restaurants", "1"}:
                 if data["text"] == "show restaurants":
                     reply = {"turn": "a"*27, "message": "Which restaurant would you like to explore?",
-                             "restaurants": [{"restaurant_name": "Sample Cafe", "cuisine": "Desserts",
+                             "restaurants": [{"restaurant_id": "R001", "matching_dishes": 3,
+                                              "reasons": ["quick"], "restaurant_name": "Sample Cafe", "cuisine": "Desserts",
                                               "restaurant_rating": 4.5, "fastest_eta_minutes": 22,
                                               "min_price_paise": 12000}], "browse": True}
                 else:
+                    if data.get("votes") != {"R001": 1}:
+                        errors.append("Missing ranking feedback")
                     if data.get("turn") != "a"*27 or data.get("action") != "reply":
                         errors.append("Restaurant selection lost its turn")
                     reply = {"turn": "b"*27, "message": "Choose a dish",
@@ -109,6 +112,12 @@ def check(browser, width, height):
     expect(send).to_be_enabled()
     if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
         errors.append("Restaurant card overflow")
+    expect(pick).to_contain_text("3 matching dishes")
+    like = page.get_by_role("button", name="Like · Sample Cafe")
+    like.click()
+    expect(like).to_have_attribute("aria-pressed", "true")
+    if calls.count("/api/genie/chat") != 2:
+        errors.append("Feedback sent an unexpected chat request")
     pick.click()
     expect(page.get_by_role("log")).to_contain_text("Kheer")
     expect(send).to_be_enabled()
@@ -117,6 +126,9 @@ def check(browser, width, height):
     page.get_by_role("button", name="New search").click()
     if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
         errors.append("Horizontal overflow")
+    clear = page.get_by_role("button", name="Clear restaurant feedback")
+    clear.click()
+    expect(clear).to_be_hidden()
     if errors:
         raise AssertionError(errors)
     context.close()

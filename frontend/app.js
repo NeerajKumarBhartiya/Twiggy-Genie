@@ -149,7 +149,87 @@ function chatCommand(text) {
   return commands.get(key)??text; // Never infer approval from a longer sentence.
 }
 const say=(text,cls="")=>add($("log"),"div",cls==="mine"?text:translated(text),"bubble "+cls);
+// Feedback is a ranking hint only. Never persist guest choices or credentials.
+let votes={};
+const clearVotes=$("clearVotes");
+const voteKey=()=>member&&profile.user_id?"twiggy:picks:v1:"+profile.user_id:null;
+function readVotes() {
+  votes={};
+  const key=voteKey();
+  if(key) {
+    try {
+      const raw=JSON.parse(localStorage.getItem(key)||"{}");
+      votes=Object.fromEntries(Object.entries(raw).filter(([id,v])=>
+        /^R[0-9]{3}$/.test(id)&&(v===1||v===-1)).slice(-120));
+    } catch {votes={};}
+  }
+}
+function saveVotes() {
+  const key=voteKey();
+  const empty=!Object.keys(votes).length;
+  clearVotes.hidden=empty;
+  if(key) {
+    try {
+      if(empty) localStorage.removeItem(key);
+      else localStorage.setItem(key,JSON.stringify(votes));
+    } catch {return false;}
+  }
+  return true;
+}
+clearVotes.onclick=()=>{
+  votes={};
+  if(!saveVotes()) {
+    clearVotes.hidden=false;
+    clearVotes.textContent="Couldn’t clear browser storage. Retry";
+  }
+};
+const rationale={
+  liked:["You liked this place","आपकी पसंद","Aapki pasand"],
+  ordered:["You’ve ordered here","पहले यहाँ से मँगाया है","Pehle yahan se mangaya hai"],
+  taste:["Cuisine you’ve liked or ordered","आपकी पसंद का खाना","Pasand ki cuisine"],
+  breakfast:["Breakfast idea","नाश्ते के लिए","Nashta"],
+  lunch:["Lunch idea","दोपहर के लिए","Lunch ke liye"],
+  snack:["Evening snack idea","शाम का नाश्ता","Shaam ka nashta"],
+  dinner:["Dinner idea","रात के लिए","Dinner ke liye"],
+  group:["More weight on variety","विविधता को प्राथमिकता","Variety pe focus"],
+  quick:["Faster delivery prioritised","जल्दी डिलीवरी को प्राथमिकता","Jaldi delivery pe focus"],
+  comfort:["Comfort food idea","मनपसंद खाने का सुझाव","Comfort food"],
+  sweet:["Dessert idea","मीठे का सुझाव","Kuch meetha"],
+  light:["Light meal idea","हल्के खाने का सुझाव","Halka khana"]
+};
+function explain(pick,o) {
+  const hints=(o.reasons||[]).filter(k=>Object.hasOwn(rationale,k)).map(k=>tr(...rationale[k]));
+  if(o.price_cap) hints.push(tr("Up to ","अधिकतम ","Limit ")+money(o.price_cap)+tr(" per dish"," प्रति डिश"," per dish"));
+  if(o.matching_dishes) hints.push(o.matching_dishes+" "+tr(
+    o.matching_dishes===1?"matching dish":"matching dishes","मेल खाते व्यंजन","matching dishes"));
+  if(hints.length) add(pick,"small",hints.join(" · "),"reason");
+}
+function feedback(card,o) {
+  const id=o.restaurant_id;
+  if(!/^R[0-9]{3}$/.test(id)) return;
+  const bar=add(card,"div","","rating-controls");
+  const buttons=[tr("Like","पसंद","Pasand"),tr("Less often","कम दिखाएँ","Kam dikhao")]
+    .map(label=>add(bar,"button",label,"action"));
+  const note=add(bar,"small");
+  note.setAttribute("role","status");
+  const render=()=>buttons.forEach((button,i)=>{
+    const value=i===0?1:-1;
+    button.setAttribute("aria-pressed",String(votes[id]===value));
+    button.setAttribute("aria-label",button.textContent+" · "+o.restaurant_name);
+    button.onclick=()=>{
+      if(votes[id]===value) delete votes[id];
+      else votes[id]=value;
+      const saved=saveVotes();
+      note.textContent=!saved?"Browser storage unavailable":votes[id]?
+        tr("For future picks","अगले सुझावों के लिए","Agli baar se"):tr("Removed","हटाया","Hata diya");
+      render();
+    };
+  });
+  render();
+}
+
 function refresh() {
+  clearVotes.hidden=!Object.keys(votes).length;
   usual.hidden=!member;
   usual.disabled=busy;
   $("city").textContent=profile.city;
@@ -192,7 +272,7 @@ function reset() {
   refresh();
 }
 function forget() {
-  token=""; member=false; cart=null; limit=null; profile=defaults();
+  votes={}; token=""; member=false; cart=null; limit=null; profile=defaults();
   names.clear(); chat=crypto.randomUUID(); reset();
 }
 async function api(path,body,method=body?"POST":"GET") {
@@ -300,11 +380,16 @@ function reply(r) {
     add(pick,"span",o.cuisine+" · ★ "+o.restaurant_rating.toFixed(1));
     add(pick,"small",tr("From ","से ","From ")+money(o.min_price_paise)+
       tr(" · Fastest "," · सबसे तेज़ "," · Fastest ")+o.fastest_eta_minutes+" min");
+    explain(pick,o);
     pick.onclick=()=>send(String(i+1),true);
     const skip=add(card,"button",tr("Skip","हटाएँ","Skip"),"action venue-skip");
     skip.setAttribute("aria-label",tr("Skip ","हटाएँ ","Skip ")+o.restaurant_name);
+    feedback(card,o);
     skip.onclick=()=>send("skip "+(i+1),true);
   });
+  if(r.restaurants?.length) add($("log"),"small",voteKey()?
+    tr("Feedback saved for your account in this browser.","राय इसी ब्राउज़र में सहेजी जाएगी।","Feedback isi browser mein save hoga."):
+    tr("Guest feedback lasts until reload.","राय रीलोड तक रहेगी।","Feedback reload tak rahega."));
   r.options?.forEach((o,i)=>{
     names.set(o.id,o.name);
     button([i+1+". "+o.name,o.restaurant_name,money(o.price_paise),o.eta_minutes+" min","Spice "+o.spice_level].join(" · "),String(i+1));
@@ -399,6 +484,10 @@ function search(text) {
   }
   const eta = text.match(/\b(\d+)\s*(?:mins?|minutes?)\b/i);
   if(limit) limits.max_total_paise=Math.min(limit,limits.max_total_paise??limit);
+  if(/^(picks for me|quick bite|family dinner|comfort food|show restaurants|what should i eat now)[.!?]*$/i.test(text)) {
+    const cap=Math.min(profile.budget*100,limits.max_total_paise??Infinity);
+    if(Number.isSafeInteger(cap)&&cap>0) filters.max_unit_paise=cap;
+  }
   if(eta) filters.max_eta_minutes=limits.max_eta_minutes=Number(eta[1]);
   return {chat,action:"search",text,filters,limits,language,fresh};
 }
@@ -532,6 +621,7 @@ async function send(value,internal=false) {
     else if (chatCommand(command).toLowerCase()==="checkout" && cart && Object.keys(cart.quantities).length) {
       body={chat,action:"resume",text:"checkout",limits:limit?{max_total_paise:limit}:{}};
     } else body=search(query);
+    if(Object.keys(votes).length) body.votes=votes;
     await stream(await api("genie/chat",body),trace);
     fresh=false;
   } catch(e) {
@@ -630,7 +720,7 @@ $("settings").onsubmit=async e=>{
         if(mode==="signup") body.profile=data;
         const result=await api("auth/"+mode,body);
         token=result.token;
-        try {profile=await api("profile");member=true;}
+        try {profile=await api("profile");member=true;readVotes();}
         catch(err) {forget();throw err;}
       }
     }
