@@ -1,6 +1,7 @@
 """Server-side shopping turns for one authenticated MCP client and chat."""
 
 import asyncio
+import logging
 import re
 import secrets
 from dataclasses import dataclass, replace
@@ -43,6 +44,31 @@ def _options(rows):
         "spice_level",
     )
     return tuple({key: row[key] for key in keys} for row in rows)
+
+
+def preference_fallback(words, language):
+    """Recover from unavailable planning without fabricating results or taking action."""
+    words = words.rstrip("।")
+    if re.fullmatch(
+        r"(?:mera )?budget (?:bhi |thoda )?(?:kam|tight) hai|"
+        r"(?:my )?budget is (?:low|tight)|(?:मेरा )?बजट (?:भी )?कम है", words
+    ):
+        return "budget", {
+            "mix": "Theek hai, budget mein dekhte hain. Kitne rupaye tak?",
+            "hi": "ठीक है, बजट में देखते हैं। कितने रुपये तक?",
+            "en": "Let’s keep it affordable. What’s your budget in rupees?",
+        }[language]
+    if re.fullmatch(
+        r"(?:aaj |mera )?mood (?:thoda )?(?:kharab|off) hai"
+        r"(?:,? kuch (?:suggest karo|batao))?|"
+        r"(?:मेरा )?मूड खराब है|i(?:'m| am) feeling (?:low|down)", words
+    ):
+        return "taste", {
+            "mix": "Lagta hai aaj ka din mushkil raha. Kuch garam aur halka, ya kuch chatpata?",
+            "hi": "लगता है आज का दिन मुश्किल रहा। कुछ गरम और हल्का या कुछ चटपटा?",
+            "en": "Sounds like a rough day. Would you like something warm and light or spicy?",
+        }[language]
+    return None
 
 
 class Shopping:
@@ -108,6 +134,23 @@ class Shopping:
                 words,
             ):
                 dialogue.skip_paneer = True
+            # A preference alone is not a request for an arbitrary shortlist.
+            if dialogue and dialogue.skip_paneer and re.fullmatch(
+                r"(?:(?:mujhe|मुझे) )?(?:(?:no|without|bina|बिना) (?:paneer|पनीर)|"
+                r"(?:paneer|पनीर) (?:nahi|nahin|नहीं)(?: chahiye| चाहिए)?)",
+                words.rstrip("।"),
+            ):
+                budget = dialogue.topic == "budget"
+                question = {
+                    "mix": "Paneer wali dishes nahi dikhaunga. " + (
+                        "Kitne rupaye tak dekhein?" if budget else "Kya khane ka mann hai?"),
+                    "hi": "पनीर वाली डिश नहीं दिखाऊँगा। " + (
+                        "कितने रुपये तक देखें?" if budget else "क्या खाने का मन है?"),
+                    "en": "I’ll skip dishes named paneer. " + (
+                        "What’s your budget?" if budget else "What sounds good?"),
+                }[dialogue.language]
+                dialogue.remember(text, question, "budget" if budget else "meal", required)
+                return Reply(self._turn, question, needs_search=True)
             try:
                 proposal, page = await search(
                     self._client, text, required, api_key=api_key, transport=transport,
@@ -121,9 +164,25 @@ class Shopping:
                     dialogue.units = units
                 dialogue.remember(text, step.question, step.topic, required)
                 return Reply(self._turn, step.question, needs_search=True)
-            except PlanningError:
+            except PlanningError as exc:
                 if dialogue is None:
                     raise
+                # Only emit fixed categories, never the exception body or customer text.
+                reason = {
+                    "Invalid preference question": "question_validation",
+                    "Invalid or unsafe search proposal": "search_validation",
+                    "Provider connection failed": "connection",
+                    "Invalid restaurant search response": "catalogue_response",
+                }.get(str(exc), "other")
+                if re.fullmatch(r"Provider HTTP [1-5][0-9]{2}", str(exc)):
+                    reason = "provider_" + str(exc)[-3:]
+                logging.getLogger(__name__).warning("Genie planning failed: %s", reason)
+                dialogue.exclusions.update(explicit_exclusions(text))
+                fallback = preference_fallback(words, dialogue.language)
+                if fallback:
+                    topic, question = fallback
+                    dialogue.remember(text, question, topic, required)
+                    return Reply(self._turn, question, needs_search=True)
                 message = {
                     "hi": "अभी खोज पूरी नहीं हुई। डिश और बजट बताकर फिर कोशिश करें।",
                     "mix": "Abhi search nahi ho paayi. Dish aur budget batakar phir try karein.",

@@ -42,7 +42,7 @@ function detectLanguage(text) {
   if(/[\u0900-\u0963]/.test(text)) language="hi";
   else if (/\b(namaste|namaskar|mujhe|mujhko|pata|yaar|kharab|kam|mann|aaj|bhookh?|bhukh?|kuch|khaun|khana|chahiye|batao|dikhao|karo|kar do|wala|wali|bina|nahi|kaise|shukriya|dhanyavaad|rupaye|se kam|ke andar|teekha|tikha|hai)\b/i.test(text))
     language="mix";
-  else if (/^(?:hi|hello|hey|thanks|thank you|help|how are you|i am|i'm|i want|find|show|please|can you|make it|in english)\b/i.test(text))
+  else if (/^(?:(?:actually|okay|ok|well|instead|yes)[, ]+)*(?:hi|hello|hey|thanks|thank you|help|how are you|i am|i'm|i want|find|show|please|can you|make it|in english)\b/i.test(text))
     language="en";
 }
 function tr(en,hi,mix) {
@@ -412,7 +412,8 @@ function opening(text) {
     return {query};
   }
   // Only standalone requests qualify. Pass dishes, allergies and active turns through.
-  if(/^(?:(?:mujhe|mujko|mujhko) )?(?:bahut |bohot )?(?:bhookh?|bhukh?) lagi (?:hai|h|he)$/.test(words) ||
+  if(/^(?:मुझे )?कुछ अच्छा खाने का मन है$/.test(words) ||
+      /^(?:(?:mujhe|mujko|mujhko) )?(?:bahut |bohot )?(?:bhookh?|bhukh?) lagi (?:hai|h|he)$/.test(words) ||
       /^(?:मुझे )?(?:बहुत )?भूख लगी है$/.test(words) ||
       /^(?:kuch (?:accha|achha|khaane ko|khane ko) (?:batao|suggest karo)|kya khaun)$/.test(words))
     return {message:"Kya khana pasand karenge? Pick a flavour or tell me your budget.",

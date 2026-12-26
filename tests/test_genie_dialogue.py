@@ -111,3 +111,30 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
         self.client.call_tool.assert_awaited_once_with(
             "get_menu", {"restaurant_id": "R001", "limit": 100}
         )
+
+    async def test_failed_openers_preserve_budget_question_and_paneer_preference(self):
+        with self.assertLogs("backend.genie.shopping", level="WARNING") as logs:
+            mood = await self.ask("Mood kharab hai, kuch suggest karo.", SearchFilters())
+            budget = await self.ask("Budget bhi kam hai.", SearchFilters())
+        self.assertIn("chatpata", mood.message)
+        self.assertIn("rupaye", budget.message)
+        self.assertNotIn("Mood kharab", str(logs.output))
+        self.assertIn("question_validation", str(logs.output))
+        paneer = await self.ask("Paneer nahi chahiye.", SearchFilters())
+        self.assertIn("rupaye", paneer.message)
+        self.assertTrue(self.dialogue.skip_paneer)
+        self.assertEqual(len(self.requests), 2)
+        self.client.call_tool.assert_not_awaited()
+        _, filters, limits = self.dialogue.prepare(
+            "200", SearchFilters(), CheckoutLimits(), CheckoutLimits()
+        )
+        self.assertEqual(filters.max_unit_paise, 20000)
+        self.assertEqual(limits.max_total_paise, 20000)
+
+    async def test_specific_meal_is_never_replaced_by_fallback_search(self):
+        self.dialogue.language = "hi"
+        with self.assertLogs("backend.genie.shopping", level="WARNING"):
+            result = await self.ask("मसाला डोसा बिना मूंगफली", SearchFilters())
+        self.assertIn("खोज पूरी नहीं हुई", result.message)
+        self.assertIn("peanut", self.dialogue.exclusions)
+        self.client.call_tool.assert_not_awaited()
