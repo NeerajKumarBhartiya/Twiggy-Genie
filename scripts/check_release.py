@@ -18,12 +18,53 @@ def require(ok, label):
         raise SystemExit("FAIL: " + label)
 
 
-def verify(url, evaluator=False):
+def simulated_order(rpc, search, cart):
+    """One bounded evaluator-only order. Never retry a write."""
+    seq = 4
+
+    def call(name, **arguments):
+        nonlocal seq
+        seq += 1
+        result = rpc(seq, "tools/call", {"name": name, "arguments": arguments})
+        require(not result.get("isError") and "structuredContent" in result, name)
+        return result["structuredContent"]
+
+    rid = search["items"][0]["restaurant_id"]
+    menu = call("get_menu", restaurant_id=rid, max_unit_paise=35000)
+    require(menu["items"], "no affordable menu item")
+    dish = menu["items"][0]
+    require(dish["restaurant_id"] == rid and dish["veg_type"] == "veg"
+            and dish["jain_friendly"] and "peanut" not in dish["allergens"], "profile mismatch")
+    edit = call("add_to_cart", dish_id=dish["id"], quantity=1, expected_revision=cart["revision"])
+    require(edit["ok"] and edit["cart"]["quantities"] == {dish["id"]: 1}, "cart edit")
+    preview = call("preview_order", max_total_paise=50000)
+    require(preview["status"] == "PREVIEW", "preview")
+    quote = preview["quote"]
+    lines = [line for delivery in quote["deliveries"] for line in delivery["items"]]
+    require(len(lines) == 1 and lines[0]["dish_id"] == dish["id"]
+            and lines[0]["quantity"] == 1 and lines[0]["unit_paise"] == dish["price_paise"]
+            and quote["totals"]["total_paise"] <= 50000, "unexpected quote")
+    order = call("place_order", confirmation_id=preview["confirmation_id"], confirmed=True)
+    require(order["status"] == "PLACED" and order["quote"] == quote, "simulated placement")
+    oid = order["order_id"]
+    status = call("track_order", order_id=oid)
+    require(status["ok"] and status["order"]["cancellable"], "cancellation window")
+    cancelled = call("cancel_order", order_id=oid)
+    require(cancelled["ok"] and cancelled["order"]["status"] == "CANCELLED", "cancellation")
+    require(call("track_order", order_id=oid)["order"]["status"] == "CANCELLED", "final state")
+    require(not call("view_cart")["quantities"], "cart cleared")
+    print("PASS: all eight MCP tools, reviewed synthetic quote, tracking and cancellation")
+
+
+def verify(url, evaluator=False, simulate=False):
     base = url.rstrip("/")
     require(
         re.fullmatch(r"https://[a-z0-9-]+\.onrender\.com|http://127\.0\.0\.1:[0-9]+", base),
         "Use the assigned Render HTTPS origin or a loopback port",
     )
+    if simulate:
+        require(evaluator and (base == "https://twiggy-genie-04an.onrender.com"
+                or base.startswith("http://127.0.0.1:")), "Expected Twiggy demo and --evaluator")
     opener = build_opener(Direct())
 
     def request(path, body=None, headers=None, expected=200):
@@ -80,10 +121,13 @@ def verify(url, evaluator=False):
         names = {"search_restaurants", "get_menu", "add_to_cart", "view_cart",
                  "preview_order", "place_order", "track_order", "cancel_order"}
         require(len(tools) == 8 and {t["name"] for t in tools} == names, "tool list")
+        require(all(t.get("inputSchema") and t.get("outputSchema") for t in tools), "MCP schemas")
         cart = rpc(3, "tools/call", {"name": "view_cart", "arguments": {}})
         require(cart["structuredContent"]["quantities"] == {}, "new cart")
-        search = rpc(4, "tools/call", {"name": "search_restaurants", "arguments": {}})
+        search = rpc(4, "tools/call", {"name": "search_restaurants", "arguments": {"max_unit_paise": 35000}})
         require(search["structuredContent"]["items"], "catalogue search")
+        if simulate:
+            simulated_order(rpc, search["structuredContent"], cart["structuredContent"])
     finally:
         request("/api/auth/logout", {}, headers, 204)
     request("/mcp", {}, headers, 401)
@@ -94,5 +138,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("url")
     parser.add_argument("--evaluator", action="store_true", help="Create a synthetic evaluator account")
+    parser.add_argument("--simulate-order", action="store_true",
+                        help="Check a demo order and cancel it using a fresh evaluator account")
     args = parser.parse_args()
-    verify(args.url, args.evaluator)
+    verify(args.url, args.evaluator, args.simulate_order)

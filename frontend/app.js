@@ -192,6 +192,8 @@ clearVotes.onclick=()=>{
   }
 };
 const rationale={
+  rain:["Rainy day pick","बारिश की पसंद","Baarish ki pasand"],
+  heat:["Hot weather pick","गर्मी की पसंद","Garmi ki pasand"],
   liked:["You liked this place","आपकी पसंद","Aapki pasand"],
   ordered:["You’ve ordered here","पहले यहाँ से मँगाया है","Pehle yahan se mangaya hai"],
   taste:["Cuisine you’ve liked or ordered","आपकी पसंद का खाना","Pasand ki cuisine"],
@@ -266,7 +268,7 @@ function refresh() {
   $("count").textContent=count;
   $("items").textContent=count===1?"1 item":count+" items";
   $("checkout").disabled=busy||(!ready && !!turn)||!count||!!cart.blocked_reason;
-  for(const id of ["text","reset","account","location","prefs","edit","cap","send"]) $(id).disabled=busy;
+  for(const id of ["text","reset","account","location","prefs","edit","cap","send","voice"]) $(id).disabled=busy;
 }
 let budgetFor="", fresh=true;
 function reset() {
@@ -456,8 +458,11 @@ function reply(r) {
     tr("Feedback saved for your account in this browser.","राय इसी ब्राउज़र में सहेजी जाएगी।","Feedback isi browser mein save hoga."):
     tr("Guest feedback lasts until reload.","राय रीलोड तक रहेगी।","Feedback reload tak rahega."));
   r.options?.forEach((o,i)=>{
-    names.set(o.id,o.name);
-    button([i+1+". "+o.name,o.restaurant_name,money(o.price_paise),o.eta_minutes+" min","Spice "+o.spice_level].join(" · "),String(i+1));
+
+    const same=r.options.filter(d=>d.name===o.name && d.restaurant_name===o.restaurant_name);
+    const label=same.length>1 ? o.name+" · Menu "+o.id : o.name;
+    names.set(o.id,label);
+    button([i+1+". "+label,o.restaurant_name,money(o.price_paise),o.eta_minutes+" min","Spice "+o.spice_level].join(" · "),String(i+1));
   });
   if(r.browse) {
     const tools=add($("log"),"div","","browse-actions");
@@ -466,6 +471,10 @@ function reply(r) {
     option(tr("Cheaper","सस्ता","Sasta"),"cheaper");
     option(tr("Another cuisine","कुछ अलग","Kuch alag"),"something different");
     option(tr("Surprise me","आप चुनें","Tum decide karo"),"surprise me");
+    if(r.options?.length) {
+      const share=add(tools,"button","Group basket","action");
+      share.onclick=()=>openGroup(true);
+    }
     if(r.options?.length) option(tr("Skip restaurant","रेस्तराँ हटाएँ","Restaurant skip karo"),"skip this restaurant");
   }
   if(r.quote) {
@@ -549,7 +558,7 @@ function search(text) {
   }
   const eta = text.match(/\b(\d+)\s*(?:mins?|minutes?)\b/i);
   if(limit) limits.max_total_paise=Math.min(limit,limits.max_total_paise??limit);
-  if(/^(picks for me|quick bite|family dinner|comfort food|show restaurants|what should i eat now)[.!?]*$/i.test(text)) {
+  if(/^(picks for me|quick bite|family dinner|comfort food|rainy day|hot weather|show restaurants|what should i eat now)[.!?]*$/i.test(text)) {
     const cap=Math.min(profile.budget*100,limits.max_total_paise??Infinity);
     if(Number.isSafeInteger(cap)&&cap>0) filters.max_unit_paise=cap;
   }
@@ -807,3 +816,163 @@ $("settings").onsubmit=async e=>{
   }
 };
 refresh();
+
+// Dictation never calls send(). The user reviews the draft in the composer.
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let listening=null;
+function stopAudio() {
+  const old=listening;
+  listening=null;
+  old?.abort();
+  window.speechSynthesis?.cancel();
+  $("record").textContent="Start listening";
+}
+$("voice").onclick=()=>{
+  $("speechLang").value=language==="en"?"en-IN":"hi-IN";
+  $("audioNote").textContent=Recognition?"":"Dictation is unavailable in this browser. You can still type.";
+  $("record").disabled=!Recognition;
+  $("readBack").disabled=!window.speechSynthesis||!document.querySelector("#log .bubble:not(.mine)");
+  $("audioBox").showModal();
+};
+$("endVoice").onclick=()=>$("audioBox").close();
+$("audioBox").onclose=stopAudio;
+$("record").onclick=()=>{
+  if(listening) {stopAudio(); $("audioNote").textContent="Stopped."; return;}
+  stopAudio();
+  try {
+    const mic=listening=new Recognition();
+    mic.lang=$("speechLang").value;
+    mic.interimResults=false;
+    mic.onresult=e=>{
+      if(listening!==mic || !$("audioBox").open) return;
+      const draft=[$("text").value.trim(),e.results[0][0].transcript.trim()].filter(Boolean).join(" ");
+      if(draft.length>500) { $("audioNote").textContent="Draft too long. Try a shorter phrase."; return; }
+      $("text").value=draft;
+      $("audioBox").close();
+      $("text").focus();
+    };
+    mic.onerror=()=>{if(listening===mic) $("audioNote").textContent="No speech captured. Check microphone access or type instead.";};
+    mic.onend=()=>{
+      if(listening!==mic) return;
+      listening=null;
+      $("record").textContent="Start listening";
+      if($("audioNote").textContent==="Listening…") $("audioNote").textContent="Stopped.";
+    };
+    mic.start();
+    $("record").textContent="Stop listening";
+    $("audioNote").textContent="Listening…";
+  } catch { stopAudio(); $("audioNote").textContent="Couldn’t start dictation. Please type instead."; }
+};
+$("readBack").onclick=()=>{
+  stopAudio();
+  const last=Array.from(document.querySelectorAll("#log .bubble:not(.mine)")).pop();
+  if(!last) return;
+  const parts=[last.textContent];
+  for(let el=last.nextElementSibling;el&&!el.classList.contains("bubble");el=el.nextElementSibling)
+    if(el.matches("button.action:not(:disabled)")) parts.push(el.textContent);
+  const speech=new SpeechSynthesisUtterance(parts.join(". "));
+  speech.lang=$("speechLang").value;
+  speech.onerror=()=>{$("audioNote").textContent="Playback unavailable. Try another language.";};
+  $("audioNote").textContent="Select Done to stop playback.";
+  window.speechSynthesis.speak(speech);
+};
+
+// The URL fragment is a temporary draft capability, never the host session.
+let groupTurn=null, groupCode="", groupOwner=false, groupVersion=0, groupWorking=false;
+function lockGroup(value) {
+  groupWorking=value;
+  for(const el of $("group").querySelectorAll("button")) el.disabled=value;
+  $("merge").disabled=value||!groupVersion;
+}
+$("group").oncancel=e=>{if(groupWorking) e.preventDefault();};
+$("exitGroup").onclick=()=>$("group").close();
+$("copyUrl").onclick=async()=>{
+  try {await navigator.clipboard.writeText($("shareUrl").value);$("groupStatus").textContent="Link copied.";}
+  catch {$("shareUrl").select();$("groupStatus").textContent="Copy the selected link.";}
+};
+function hostGroup(action) {
+  return api("genie/group/host",{action,chat,turn,code:groupCode,version:groupVersion});
+}
+async function openGroup(owner,code="") {
+  if(busy||groupWorking) return;
+  if(owner && groupOwner && groupTurn===turn) code=groupCode;
+  groupTurn=turn;
+  groupOwner=owner;
+  groupCode=code;
+  if(!code) $("shareUrl").value="";
+  groupVersion=0;
+  $("groupInfo").textContent=owner?
+    "Share this menu for up to 10 minutes. Anyone with the link can add picks. Refresh before importing. Continuing chat ends the invitation.":
+    "Choose from the host’s menu. Each tap adds one serving to a shared draft. The host reviews it before checkout. Check allergen labels for yourself.";
+  $("invite").hidden=$("merge").hidden=$("revoke").hidden=!owner;
+  $("picks").replaceChildren();
+  $("group").showModal();
+  await loadGroup();
+}
+async function loadGroup(index=null) {
+  if(groupWorking) return;
+  lockGroup(true);
+  $("groupStatus").textContent="Updating…";
+  try {
+    if(groupOwner&&!groupCode) {
+      groupCode=(await hostGroup("create")).code;
+      $("shareUrl").value=location.origin+"/#group="+groupCode;
+    }
+    const draft=await api("genie/group/pick",{code:groupCode,index,version:groupVersion});
+    groupVersion=draft.version;
+    const list=$("picks");
+    list.replaceChildren();
+    add(list,"strong",draft.items[0].restaurant_name);
+    let total=0;
+    draft.items.forEach((item,i)=>{
+      const row=add(list,"div","","line");
+      add(row,"b",item.name+" · "+money(item.price_paise)+" × "+draft.counts[i]);
+      const tags=item.allergens?.length?item.allergens.join(", "):"none listed";
+      add(row,"small",[item.veg_type,item.jain_friendly?"Jain-friendly":"","Spice "+item.spice_level,"Allergens: "+tags].filter(Boolean).join(" · "));
+      total+=draft.counts[i]*item.price_paise;
+      if(groupVersion<12) add(row,"button","+ Add one","action").onclick=()=>loadGroup(i);
+    });
+    $("groupStatus").textContent=groupVersion+" / 12 servings · "+money(total)+" before fees";
+    $("merge").textContent="Add reviewed picks · "+money(total);
+  } catch {
+    groupVersion=0;
+    $("picks").replaceChildren();
+    if(groupOwner) {groupCode=""; $("shareUrl").value="";}
+    $("groupStatus").textContent="Refresh to check for changes. If unavailable, ask for a new link.";
+  } finally {lockGroup(false);}
+}
+$("refreshGroup").onclick=()=>loadGroup();
+$("revoke").onclick=async()=>{
+  lockGroup(true);
+  try {await hostGroup("close"); groupCode=""; $("group").close();}
+  catch {$("groupStatus").textContent="Could not verify closure. Please refresh.";}
+  finally {lockGroup(false);}
+};
+$("merge").onclick=async()=>{
+  if(busy||groupWorking||!groupVersion||!groupOwner) return;
+  lockGroup(true);
+  busy=true;refresh();
+  try {
+    const result=await hostGroup("import");
+    say("Group basket: "+result.added+" of "+result.requested+" servings added. Review the cart before checkout.");
+  } catch(e) {
+    if(e.message==="409") {
+      $("groupStatus").textContent="The draft, cart or menu changed. Refresh before trying again.";
+      groupVersion=0;
+      return;
+    }
+    say("Group import interrupted. Check the cart before retrying.");
+  } finally {
+    if(groupVersion) {
+      groupCode="";
+      $("group").close();
+      document.querySelectorAll(".action").forEach(b=>b.disabled=true);
+      turn="";ready=false;fresh=true;
+      try {cart=token?await api("cart"):null;} catch {cart=null;say("Cart unavailable. Check before retrying.");}
+      $("log").scrollTop=$("log").scrollHeight;
+    }
+    busy=false;refresh();lockGroup(false);
+  }
+};
+const invitation=/^#group=([A-Za-z0-9_-]{32})$/.exec(location.hash);
+if(invitation) void openGroup(false,invitation[1]);

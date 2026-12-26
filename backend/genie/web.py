@@ -21,6 +21,7 @@ from backend.commerce.gateway import app, commerce, valid_session
 from backend.commerce.preview import CheckoutLimits
 from backend.commerce.search import SearchFilters
 from backend.commerce.tracking_store import recent_choices
+from backend.genie.groups import Draft, install_groups
 from backend.genie.planner import Dialogue
 from backend.genie.recommendations import asks_for_list, discovery_mode, mode_for
 from backend.genie.selection import _read
@@ -71,6 +72,7 @@ class _Chat:
     limits: CheckoutLimits
     busy: bool = False
     dialogue: Dialogue | None = None
+    draft: Draft | None = None
 
 
 _chats: dict[tuple[bytes, str], _Chat] = {}
@@ -96,6 +98,7 @@ def _reserve(key, body):
         _chats[scope] = state
     if state.busy:
         raise HTTPException(409, "Wait for the current reply")
+    state.draft = None
     state.busy = True
     state.touched = now
     return state
@@ -177,6 +180,13 @@ async def _authenticate(request: Request):
             401, "Invalid session", headers={"WWW-Authenticate": "Bearer"}
         )
     return key, token
+
+
+def _group_client(token, port):
+    return Client(f"http://127.0.0.1:{port}/mcp", auth=_Bearer(token))
+
+
+install_groups(commerce, _chats, _authenticate, _group_client)
 
 
 @commerce.post("/api/genie/chat")

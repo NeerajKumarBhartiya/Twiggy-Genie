@@ -95,3 +95,14 @@ button {
 .delivery-estimate,.delivery-clock {font-size:14px; margin-top:8px; font-variant-numeric:tabular-nums}
 .delivery-clock {font-weight:700}
 .delivery-note {display:block; margin-top:6px; color:#456451}
+
+.extra {padding:20px;max-height:88dvh;overflow:auto;display:block}
+.extra .bar {padding:0 0 10px;min-height:40px}
+.extra p {font-size:14px;line-height:1.5}
+.extra .action {margin:6px 4px 6px 0}
+.extra .line {gap:6px;overflow-wrap:anywhere}
+.extra .line button {justify-self:start}
+#groupStatus,#audioNote {color:#903714;min-height:1.4em}
+#voice svg {fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#voice {flex:none;padding:7px}
+#compose .controls {flex-wrap:wrap}

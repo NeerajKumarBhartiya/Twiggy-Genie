@@ -24,6 +24,20 @@ Search planning has a separate boundary. The validator checks the tool name and 
 
 [Conversation controller](backend/genie/shopping.py) · [Search validation](backend/genie/search_plan.py) · [Quantity edits](backend/genie/quantity.py)
 
+### Ranking and voice
+
+[Recommendation ranking](backend/genie/recommendations.py) starts with eligible restaurants. It combines matching menu depth, affordability, rating, ETA, recent orders and variety. Explicit skips remove candidates. Feedback and time of day adjust ranking. Rainy day and Hot weather are user-selected hints. They cannot change a dietary constraint.
+
+Voice recognition fills the message field. The browser waits for the customer to submit it. Playback reads the rendered reply and choices on request. Browser speech services can require network access. Typed input remains available.
+
+### Shared basket
+
+The [group routes](backend/genie/groups.py) store one draft per active chat in memory. The host authenticates with the existing session and supplies the current shortlist turn. A random invitation in the URL fragment allows viewing only the shared menu and contributing servings. The client sends the invitation in a POST body. It never shares the host bearer token.
+
+Guest picks carry the version the guest saw. The single worker checks and increments it without awaiting between those operations. The owner reviews the same version, then import consumes the draft before any network call. Fresh MCP cart and menu reads check revision, eligibility and prices. Every selected line uses the next expected cart revision. A concurrent edit can stop import after an earlier line succeeded. The browser asks the host to inspect the cart. No automatic retry occurs. Checkout still requires an independent preview and approval.
+
+Drafts are limited to 12 servings and ten minutes. A participant can fill a draft, so the host can discard it. Draft expiry and server restarts require a new invitation. Multiple workers would need shared storage and atomic version checks.
+
 ## MCP sequence
 
 ![An example conversation using all eight MCP tools. The client presents the quote and waits for a yes before calling place_order.](docs/diagrams/tools.svg)
@@ -107,13 +121,13 @@ Genie controls the conversation and recognizes the approval. Commerce verifies t
 
 The simulator computes the normal state when a client reads an order. It uses the database clock and `placed_at`, so it needs no background scheduler and survives a worker restart. A cancellation is persisted. A database trigger checks the cutoff again at update time, even if the client still shows an earlier state.
 
-Tracking is on demand. The chat stream reports events for the current turn. It does not push later order changes into an idle conversation.
+After placement the browser opens a separate authenticated server-sent event stream at `/api/genie/orders/{order_id}/events`. The server reads the current state and sends updates. The browser distinguishes the original delivery estimate in minutes from the accelerated simulation countdown. Manual tracking can recover after a disconnect.
 
 [Simulator](backend/commerce/lifecycle.py) · [Database cutoff](backend/commerce/005_tracking.sql)
 
 ## Deployment
 
-![Planned single-worker Render deployment with separate Neon database roles, Groq planning and a liveness check.](docs/diagrams/deployment.svg)
+![Single-worker Render deployment with separate Neon database roles, Groq planning and a liveness check.](docs/diagrams/deployment.svg)
 
 The [Render configuration](render.yaml) targets one Linux container in Singapore. It uses the assigned service hostname for external MCP traffic and the loopback address for Genie. The [database settings](backend/catalogue/database.py) require full TLS verification and channel binding for cloud connections. Supply the four configuration values from [.env.example](.env.example) through the hosting dashboard.
 
@@ -130,6 +144,7 @@ On restart, recover the saved cart and obtain a fresh preview. A cold start can 
 | Do explicit caps include fees? | [Quote boundary tests](tests/test_preview.py) |
 | Can a consumed quote or replaced challenge be reused? | [Placement and replay tests](scripts/order_store_probe.py) |
 | Can a late cancellation slip through? | [Lifecycle tests](tests/test_lifecycle.py) and [tracking integration](scripts/tracking_store_probe.py) |
+| Can guests bypass the host? | [Draft and isolation tests](tests/test_genie_groups.py) plus the Docker MCP probe |
 | Is the hosted service usable? | [Release checks](scripts/check_release.py) plus a separate browser conversation and external MCP client test |
 
 Run the [local evaluation](README.md#reproduce-the-evaluation) for the complete conversation workflow. A health check proves only that the HTTP process responds. The evaluator smoke test creates a synthetic account and exercises MCP without invoking Groq or placing an order.

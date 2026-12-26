@@ -459,6 +459,7 @@ def main(after_mcp=None):
                 "mcp_search",
                 "shopping",
                 "recommendations",
+                "groups",
                 "swap_planner",
                 "approval",
                 "conversation",

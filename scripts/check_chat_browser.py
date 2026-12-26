@@ -18,6 +18,10 @@ def check(browser, width, height):
                                   service_workers="block")
     calls, errors, profiles = [], [], []
 
+    basket = {"items": [{"name": "Kheer", "restaurant_name": "Sample Cafe", "price_paise": 12000,
+                          "allergens": ["dairy"], "veg_type": "veg", "spice_level": 0}],
+              "counts": [0], "version": 0}
+
     def respond(route):
         req = route.request
         url = urlsplit(req.url)
@@ -29,6 +33,22 @@ def check(browser, width, height):
             name, mime = ASSETS[path]
             return route.fulfill(path=Path("frontend") / name, content_type=mime)
         calls.append(path)
+        if path == "/api/genie/group/host":
+            body = req.post_data_json
+            if body["action"] == "create":
+                return route.fulfill(json={"code": "G"*32})
+            if body["action"] == "import" and body["version"] == 1:
+                return route.fulfill(json={"added": 1, "requested": 1})
+            errors.append("Unexpected host action")
+            return route.abort()
+        if path == "/api/genie/group/pick":
+            body = req.post_data_json
+            if body.get("code") != "G"*32:
+                errors.append("Missing invitation")
+            if body["index"] == 0:
+                basket["counts"][0] += 1
+                basket["version"] += 1
+            return route.fulfill(json=basket)
         if path == "/api/eval/token":
             profiles.append(req.post_data_json)
             return route.fulfill(json={"token": f"offline-{len(profiles)}"})
@@ -78,6 +98,17 @@ def check(browser, width, height):
     page = context.new_page()
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.set_default_timeout(5000)
+    # Simulate speech callbacks without using a microphone or external provider.
+    page.add_init_script("""
+      window.SpeechRecognition=class {
+        start(){this.onresult({results:[[{transcript:'yes'}]]})}
+        abort(){}
+      };
+      window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+      Object.defineProperty(window,'speechSynthesis',{value:{
+        speak(s){window.spoken=s.text},cancel(){}
+      }});
+    """)
     page.goto("http://localhost/")
     box = page.get_by_role("textbox", name="Message Genie")
     send = page.get_by_role("button", name="Send message")
@@ -98,6 +129,14 @@ def check(browser, width, height):
         box.fill(text)
         send.click()
         expect(page.get_by_role("log")).to_contain_text(expected)
+    page.locator("#voice").click()
+    page.locator("#readBack").click()
+    if not page.evaluate("Boolean(window.spoken)"):
+        errors.append("No speech output")
+    page.locator("#record").click()
+    expect(box).to_have_value("yes")
+    expect(page.locator("#audioBox")).to_be_hidden()
+    box.fill("")
     if calls:
         raise AssertionError("Local messages triggered API calls")
     box.fill("Something spicy under ₹300.")
@@ -129,6 +168,21 @@ def check(browser, width, height):
         errors.append("Feedback sent an unexpected chat request")
     pick.click()
     expect(page.get_by_role("log")).to_contain_text("Kheer")
+    expect(send).to_be_enabled()
+    page.get_by_role("button", name="Group basket", exact=True).click()
+    expect(page.locator("#shareUrl")).to_have_value("http://localhost/#group=" + "G"*32)
+    guest = context.new_page()
+    guest.set_default_timeout(5000)
+    guest.goto(page.locator("#shareUrl").input_value())
+    expect(guest.locator("#merge")).to_be_hidden()
+    expect(guest.locator("#picks")).to_contain_text("dairy")
+    guest.locator("#picks button").click()
+    expect(guest.locator("#groupStatus")).to_contain_text("1 / 12")
+    guest.close()
+    page.locator("#refreshGroup").click()
+    expect(page.locator("#merge")).to_be_enabled()
+    page.locator("#merge").click()
+    expect(page.get_by_role("log")).to_contain_text("1 of 1 servings added")
     expect(send).to_be_enabled()
     if calls.count("/api/genie/chat") != 3:
         errors.append("Unexpected chat call count")

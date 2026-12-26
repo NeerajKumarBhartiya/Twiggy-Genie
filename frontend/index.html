@@ -35,6 +35,8 @@
 <button data-idea="Quick bite">Quick bite</button>
 <button data-idea="Family dinner">Family dinner</button>
 <button data-idea="Comfort food">Comfort food</button>
+<button data-idea="Rainy day">Rainy day</button>
+<button data-idea="Hot weather">Hot weather</button>
 <button id="clearVotes" hidden>Clear restaurant feedback</button>
 </div>
 <button type="button" id="usual" hidden>My usual · Check today’s menu →</button>
@@ -43,6 +45,7 @@
 <form id="compose"><textarea id="text" rows="2" maxlength="500" required aria-label="Message Genie" placeholder="Ask Genie for a dish, or describe your cravings…"></textarea>
 <div class="controls"><button type="button" id="prefs"><span data-icon="tune"></span><span id="diet">Vegetarian</span></button>
 <button type="button" id="cap">₹ Set limit</button>
+<button type="button" id="voice" aria-label="Voice options" title="Voice options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button>
 <button id="send" aria-label="Send message"><span data-icon="arrow"></span></button></div></form>
 <small class="note">Simulated orders · Chat messages may be sent to Groq</small>
 </section>
@@ -70,4 +73,20 @@
 <button class="primary" id="save">Save</button><button id="switch" type="button"></button>
 <button id="logoutSubmit" hidden formnovalidate></button><button type="button" id="logout">Sign out</button>
 </form></dialog>
+<dialog id="audioBox" class="extra" aria-labelledby="audioTitle">
+<div class="bar"><strong id="audioTitle">Voice options</strong><button id="endVoice">Done</button></div>
+<p>Dictate a draft, then check it before sending. Your browser may process speech online.</p>
+<label>Speech language<select id="speechLang"><option value="en-IN">English (India)</option><option value="hi-IN">हिन्दी</option></select></label>
+<button class="primary" id="record">Start listening</button>
+<button class="action" id="readBack">Read latest reply</button>
+<p id="audioNote" role="status"></p></dialog>
+<dialog id="group" class="extra" aria-labelledby="groupTitle">
+<div class="bar"><strong id="groupTitle">Group basket</strong><button id="exitGroup">Close</button></div>
+<p id="groupInfo"></p>
+<div id="invite" hidden><label>Invite link<input id="shareUrl" readonly></label><button class="action" id="copyUrl">Copy link</button></div>
+<div id="picks"></div><p role="status" id="groupStatus"></p>
+<button id="refreshGroup" class="action">Refresh picks</button>
+<button id="merge" class="primary" hidden disabled>Add reviewed picks</button>
+<button id="revoke" class="action" hidden>End invitation</button>
+</dialog>
 </body></html>

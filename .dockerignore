@@ -30,6 +30,7 @@ frontend/**
 !backend/commerce/search.py
 !backend/commerce/tracking_store.py
 !backend/genie/approval.py
+!backend/genie/groups.py
 !backend/genie/conversation.py
 !backend/genie/mcp_search.py
 !backend/genie/planner.py

@@ -113,6 +113,7 @@ class Shopping:
     def _reset(self):
         self._turn = secrets.token_urlsafe(20)
         self._shown = None
+        self.share_items = []
         self._alternative = None
         self._picker = None
         self._named = False
@@ -380,6 +381,11 @@ class Shopping:
                 needs_search=True,
             )
         self._shown = replace(shown, units=self._units)
+        self.share_items = [
+            {key: row.get(key) for key in ("name", "restaurant_name", "price_paise",
+                                           "allergens", "veg_type", "jain_friendly", "spice_level")}
+            for row in rows
+        ]
         message = "Which dish would you like to add?"
         if alternative:
             message = "Here are alternatives. Choose a dish or say no to skip."

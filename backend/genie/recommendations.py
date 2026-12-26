@@ -25,6 +25,8 @@ def mode_for(text):
 
 # Soft signals only. Never turn an inferred mood into a dietary rule.
 OCCASIONS = {
+    "rain": r"rainy day|baarish|बारिश",
+    "heat": r"hot weather|garmi|गर्मी",
     "quick": r"quick (?:bite|lunch|meal)|in a hurry|jaldi kuch|जल्दी कुछ",
     "group": r"family dinner|group meal|party|friends ke saath|परिवार के साथ",
     "comfort": r"comfort food|rough day|feeling low|ghar jaisa|घर जैसा",
@@ -37,6 +39,8 @@ OCCASIONS = {
 }
 # Cuisine affinities are heuristics, not claims about individual dishes.
 AFFINITY = {
+    "rain": {"Street Food", "North Indian", "South Indian"},
+    "heat": {"Desserts", "Healthy"},
     "breakfast": {"South Indian", "Healthy"},
     "lunch": {"North Indian", "South Indian", "Biryani"},
     "snack": {"Street Food", "Desserts"},
@@ -68,7 +72,7 @@ def occasion(words, *, exact=False):
 
 
 def discovery_mode(words):
-    if occasion(words, exact=True) in {"quick", "group", "comfort"} or words in {"picks for me", "what should i eat now"}:
+    if occasion(words, exact=True) in {"quick", "group", "comfort", "heat", "rain"} or words in {"picks for me", "what should i eat now"}:
         return "more"
     if mode_for(words) == "surprise":
         return "surprise"

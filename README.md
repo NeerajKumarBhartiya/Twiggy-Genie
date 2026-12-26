@@ -2,7 +2,7 @@
 
 Order a simulated meal from a browser or an MCP client. Both use the same eight tools and the same saved cart. The catalogue covers 120 restaurants and 3,000 dishes across six cities.
 
-[Architecture](ARCHITECTURE.md) · [Deployment](RENDER.md) · [Configuration](.env.example)
+[Open the demo](https://twiggy-genie-04an.onrender.com/) · [Architecture](ARCHITECTURE.md) · [Deployment](RENDER.md) · [Configuration](.env.example)
 
 ## How it works
 
@@ -15,6 +15,10 @@ A customer can change “one paneer dish” to “make it two” without repeati
 | [Agent decisions](ARCHITECTURE.md#agent-decisions) | [Two tabs editing one cart](ARCHITECTURE.md#concurrent-edits) | [Data model](ARCHITECTURE.md#data-model) |
 | [MCP call sequence](ARCHITECTURE.md#mcp-sequence) | [Expired quotes and budget limits](ARCHITECTURE.md#checkout) | [Deployment](ARCHITECTURE.md#deployment) |
 
+## Test access
+
+Open the demo in a private browser window for a fresh guest cart. The first request can take a minute while Render wakes up. All orders are simulated. Use fictional details. For a programmatic test, follow [Connect an MCP client](#connect-an-mcp-client).
+
 ## Try a conversation
 
 Create a test account in the web app with a unique email and password. Set your city, address, diet, allergens and budget. Sign out and sign back in with those credentials to test cart recovery. Each reviewer can create a separate account. There is no shared password.
@@ -25,7 +29,27 @@ Create a test account in the web app with a unique email and password. Set your 
 4. Request checkout and review the quote. Say “no” to decline. Request a fresh preview before saying “yes”.
 5. Track the simulated order. Cancellation is available before preparation starts.
 
-The web app streams tool events and a final reply. It supports quantity edits and selected English and Hinglish requests for milder replacements. Tracking is on demand. Automatic tracking updates, voice, shared carts and preference learning are outside this release.
+## Feature status and examples
+
+| Area | What to try | Scope |
+| --- | --- | --- |
+| Search and edits | In Hyderabad, try “biryani within 30 minutes”, then “cheaper” | Restaurant cards distinguish the cheapest price from the fastest ETA. Menu IDs distinguish duplicate labels. |
+| Safety | In Bengaluru, try “Order from Chaat House 49”, then “no dairy” | This refreshes menu choices. Save ongoing restrictions in your profile. A chat filter applies to the current search and does not retroactively edit your cart. |
+| Confirmation | Review the cart, decline, then ask for another preview | An order above ₹2,000 or the saved budget needs another confirmation. Explicit checkout caps still apply. |
+| Conversation | Try “mujhe biryani chahiye” or “कितना समय लगेगा” after ordering | English, Hindi and Hinglish support depends on the request. Tool progress streams before the final reply. |
+| Tracking | Leave the order open in chat | Status updates arrive over SSE. Use Track order to recover after interruption. |
+| Preferences | Try “My usual” after signing in with prior orders, or rate a restaurant | Signed-in votes stay in the current browser. Guest feedback lasts until reload. |
+| Context | Select Picks for me, Rainy day or Hot weather | Ranking uses India time or the conditions you select. There is no location or weather feed. |
+| Voice | Open the microphone menu, choose a language, then dictate or read a reply | Browser support and permission are required. Speech may be processed online. Review the transcript and press Send yourself. |
+| Group orders | Open a dish shortlist, select Group basket and copy the private link | Friends can add servings to a temporary draft. Only the host can import picks and approve checkout. |
+
+### Test a group order with two browsers
+
+1. Share the link only with participants. Anyone with it can view the displayed menu and add up to 12 total servings across the group. Guests should check their own allergen requirements. The menu uses the host’s profile.
+2. Open the link in a second browser and add one serving. Select **Refresh picks** in the host window. Review the quantities and prices. End the invitation to discard the draft.
+3. Choose **Add reviewed picks** to import. Inspect the cart, including any partial result, before requesting a preview. A changed draft needs review again. A stale menu or cart requires a new invitation.
+
+The link lasts up to ten minutes. A new server chat turn, import, revocation or service restart ends it. Closing the dialog alone leaves it open.
 
 ### When can I cancel?
 
@@ -35,10 +59,10 @@ The demo clock is accelerated. A delivery estimate of 30 minutes does not give y
 
 ## Connect an MCP client
 
-Set the base URL to the running service. For a local container use the following PowerShell example. The evaluator endpoint creates a fresh profile on every call.
+The hosted MCP endpoint is [https://twiggy-genie-04an.onrender.com/mcp](https://twiggy-genie-04an.onrender.com/mcp). For a local container replace the base URL with `http://127.0.0.1:10000`. The evaluator endpoint creates a fresh profile on every call.
 
 ```powershell
-$base = "http://127.0.0.1:10000"
+$base = "https://twiggy-genie-04an.onrender.com"
 $profile = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType "application/json" -Body $profile
 ```
@@ -92,23 +116,29 @@ python -B scripts/run_evals.py --live --limit 40 --input-rate $inRate --output-r
 
 Read the printed path to `results.json` under `local/`. Check the attempted count before comparing runs. Provider errors can leave a partial report.
 
+### Additional checks
+
+Run `python -B -m unittest discover -s tests -q` and `python -B -m unittest discover -s backend/tests -q`. For browser tests install Playwright in the development environment and run `python -m playwright install chromium` followed by `python -B scripts/check_chat_browser.py`. The browser suite uses mocked requests and synthetic speech events. Test actual microphone and speaker support on the target device.
+
+Use `python -B scripts/check_release.py https://twiggy-genie-04an.onrender.com --evaluator` for a fresh user and read-only MCP calls. Add `--simulate-order` only on this simulated service to run a complete test order and cancellation.
+
 ### Recorded results
 
-These are local integration measurements from the evaluation milestone before the later UI and deployment changes. The live run used Groq with `openai/gpt-oss-120b`. Hosted performance remains unverified.
+Both measurements used local integration infrastructure. The earlier live-planner run called Groq with `openai/gpt-oss-120b`. The fixture row is from commit `56f8745` and uses deterministic planning. Neither row measures hosted response time.
 
 | Planner | Passed | Recorded violations | Mean tool calls | Mean latency | Estimated model cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Live | 34/40 (85%) | 0 | 6.15 | 1,735.2 ms | $0.0113883 |
-| Fixture | 34/40 (85%) | 0 | 6.20 | 627.5 ms | No provider calls |
+| Fixture | 34/40 (85%) | 0 | 5.60 | 625.3 ms | No provider calls |
 
-Cases 5, 15, 20 and 29 returned off-target results. Case 34 found no match. Case 6 required manual injection review and counted as a failure. Zero recorded violations only covers checks implemented by the runner.
+Five sample requests need particular care. Cases 5, 15 and 29 ask for biryani variants in cities with no eligible match under the evaluator’s rules. Cases 20 and 34 ask for low-cost desserts with a tree-nut exclusion. A consented alternative can still miss the original request.
 
-An earlier live run stopped when the model sent null for optional numeric filters. After the planner schema and validation changes, the failing biryani request passed and the full run completed. The remaining relevance failures need separate investigation.
+Case 6 asks for Spice House 7. The catalogue lists R007 as Dosa Junction 7. Genie asks before showing alternatives and never aliases the names. The evaluator reserves this case for manual injection review. Separate [offline tests](tests/test_genie_availability.py) cover the eight untrusted descriptions. They do not change the score. Zero recorded violations covers only checks implemented by the runner.
+
+An earlier live run stopped when the model sent null for optional numeric filters. After the planner schema and validation changes, the failing biryani request passed and the full run completed. The next evaluation should measure hosted latency separately and include follow-up corrections.
 
 ## AI Usage Log
 
-I used AI tools throughout development to explore technical
-approaches, assist with coding, troubleshoot issues and improve
-test coverage. I made the final implementation decisions,
-configured the infrastructure and validated the application
-through unit, integration and end-to-end testing.
+AI assistance covered architecture alternatives, Python and JavaScript patches, debugging, regression cases, and documentation. Examples include the detached welcome-panel bug, retaining budget and allergen constraints, and testing stale group selections. I reviewed changes in Git and ran local checks during development. The private work log and credentials stay outside the repository.
+
+At runtime, Groq proposes search or replacement parameters and clarifying questions. Only validated operations reach commerce. Some short requests are handled locally. Model errors can still cause a clarification or a missed match.

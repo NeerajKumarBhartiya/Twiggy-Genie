@@ -221,6 +221,28 @@ async def verify_chat(http, token, other):
         denied_preview, tools = await send({**resume, "limits": {key: 0}})
         assert not denied_preview["quote"] and "place_order" not in tools
     print("PASS: Cart limits retained across new search and resume")
+    with (
+        patch.dict(os.environ, {"GROQ_API_KEY": "synthetic"}),
+        patch("backend.genie.mcp_search.plan_search", return_value=proposal),
+    ):
+        group_menu, _ = await send(initial)
+    host = "/api/genie/group/host"
+    pick = "/api/genie/group/pick"
+    request = {"chat": chat_id, "turn": group_menu["turn"], "action": "create"}
+    invitation = await http.post(host, headers=identity, json=request)
+    assert invitation.status_code == 200
+    code = invitation.json()["code"]
+    draft = await http.post(pick, json={"code": code, "index": 0})
+    assert draft.status_code == 200 and draft.json()["version"] == 1
+    assert token not in draft.text and "confirmation_id" not in draft.text
+    review = dict(request, action="import", code=code, version=1)
+    assert (await http.post(host, json=review)).status_code == 401
+    assert (await http.post(host, headers={"Authorization": "Bearer " + other}, json=review)).status_code == 409
+    imported = await http.post(host, headers=identity, json=review, timeout=30)
+    assert imported.status_code == 200 and imported.json() == {"added": 1, "requested": 1}
+    assert (await http.post(host, headers=identity, json=review)).status_code == 409
+    assert (await http.post(pick, json={"code": code})).status_code == 404
+    print("PASS: Group guest draft, owner import through MCP and replay rejection")
     assert (await http.post("/api/auth/logout", headers=identity)).status_code == 204
     assert (
         await http.post(path, headers=identity, json=follow(preview, "yes"))
