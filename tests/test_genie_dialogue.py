@@ -155,7 +155,8 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_plan_preserves_price_limits(self):
         with self.assertLogs("backend.genie.shopping", level="WARNING"):
-            await self.ask("Dosa", SearchFilters(max_unit_paise=20000))
+            # Use a compound request that still requires the remote planner.
+            await self.ask("Dosa with extra chutney", SearchFilters(max_unit_paise=20000))
         _, filters, limits = self.dialogue.prepare(
             "dosa", SearchFilters(), CheckoutLimits(max_total_paise=30000),
             CheckoutLimits(max_total_paise=19999)

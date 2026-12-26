@@ -211,6 +211,16 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         saved = await self.flow.review_cart("R001", SearchFilters())
         return await self.flow.follow("checkout", turn=saved.turn, **self.ctx)
 
+    async def test_checkout_phrases_preview_only(self):
+        for text in ("order kar do", "order", "please placed order", "pay", "review order", "ऑर्डर कर दो"):
+            self.checkout_mock()
+            saved = await self.flow.review_cart("R001", SearchFilters())
+            reply = await self.flow.follow(text, turn=saved.turn, api_key="fixture", **self.ctx)
+            self.assertIsNotNone(reply.quote)
+            repeat = await self.flow.follow(text, turn=reply.turn, **self.ctx)
+            self.assertFalse(repeat.order_id)
+            self.assertFalse(self.placements)
+
     async def test_edit_after_budget_rejection(self):
         self.checkout_mock(27200)
         self.cart = {

@@ -14,7 +14,7 @@ from backend.commerce.preview import CheckoutLimits, CheckoutQuote
 from backend.commerce.search import SearchFilters
 from backend.genie.approval import NO, YES, Decision
 from backend.genie.conversation import Conversation
-from backend.genie.mcp_search import explicit_exclusions, restaurant_request, search
+from backend.genie.mcp_search import dish_request, explicit_exclusions, normalize_food, restaurant_request, search
 from backend.genie.planner import Clarification, PlanningError
 from backend.genie.recommendations import Preferences, asks_for_list, discovery_mode, mode_for, occasion, selected
 from backend.genie.quantity import edit_quantity, quantity, requested_units
@@ -98,6 +98,7 @@ class Shopping:
         self._alternative = None
         self._picker = None
         self._named = False
+        self._missing = None
         self._units = 1
         self._revision = None
         self._swap = None
@@ -112,6 +113,19 @@ class Shopping:
     def _context(self):
         return {"session_key": self._session, "chat": self._chat, "turn": self._turn}
 
+    async def _dish_lookup(self, filters):
+        args = filters.model_dump(exclude_none=True, exclude_unset=True)
+        page = await _read(self._client, "search_restaurants", {**args, "limit": 100})
+        if page["items"]:
+            return await self._offer(page["items"], filters)
+        self._named = True
+        self._missing = filters.dish
+        return self._ask_alternative(
+            filters.model_copy(update={"dish": None}, deep=True),
+            f"No {filters.dish} matched in this city with your filters. "
+            "Show other restaurants for different dishes?",
+        )
+
     async def find(self, text, required, *, api_key, transport=None, dialogue=None):
         """Offer restaurants or a dish shortlist. Never add automatically."""
         async with self._lock:
@@ -124,6 +138,15 @@ class Shopping:
             hint = occasion(words)
             if hint or not (dialogue and (dialogue.history or dialogue.recovering)):
                 self.preferences.context = hint
+            if dialogue and not target and not required.dish and not required.cuisine:
+                text = normalize_food(text)
+                direct = dish_request(text, required)
+                if direct and not dialogue.recovering and (not dialogue.history or dialogue.simple_preferences):
+                    active = MenuFilters.model_validate(direct.model_dump(exclude_unset=True))
+                    active._skip_paneer = dialogue.skip_paneer
+                    active.avoid = sorted(set(active.avoid) | dialogue.exclusions)
+                    self._units = dialogue.units
+                    return await self._dish_lookup(active)
             discovery = None if target else discovery_mode(words)
             if discovery and (not dialogue or (not dialogue.history and not dialogue.recovering)):
                 filters = MenuFilters.model_validate(required.model_dump(exclude_unset=True))
@@ -575,10 +598,30 @@ class Shopping:
             pending = self._checkout
             picker, named = self._picker, self._named
             alternative = self._alternative
+            missing = self._missing
             menu, swap = self._menu, self._swap
             self._reset()
             answer = " ".join(text.casefold().split()).rstrip(".!?।")
             mode = mode_for(answer)
+            if picker or shown or alternative:
+                if answer in {"nothing", "nothing else", "kuch nahi", "kuchh nahi"}:
+                    return Reply(self._turn, "No changes made to your cart.", needs_search=True)
+                current = picker[1] if picker else shown.filters if shown else alternative[0]
+                corrected = dish_request(answer, current)
+                if corrected:
+                    self._units = picker[3] if picker else shown.units if shown else alternative[2]
+                    return await self._dish_lookup(corrected)
+                if alternative and missing and re.fullmatch(r"₹?[1-9][0-9]{0,4}", answer):
+                    cap = int(answer.lstrip("₹")) * 100
+                    self._named = True
+                    self._missing = missing
+                    self._units = alternative[2]
+                    if current.max_unit_paise is not None and cap > current.max_unit_paise:
+                        return self._ask_alternative(current, "Start a new search to raise your limit. "
+                                                     "Show alternatives at the current limit?")
+                    return await self._dish_lookup(current.model_copy(
+                        update={"dish": missing, "max_unit_paise": cap}, deep=True
+                    ))
             if picker:
                 rows, filters, omit, self._units = picker
                 if answer in NO:
@@ -623,6 +666,7 @@ class Shopping:
                         needs_search=True,
                     )
                 if answer not in YES:
+                    self._missing = missing
                     self._named = named
                     return self._ask_alternative(filters, question)
                 # Consent authorizes one fresh read, never selection or checkout.
@@ -672,9 +716,11 @@ class Shopping:
                 return await self._answer(pending, text, context)
             if (
                 revision is not None
-                and not swap
                 and answer in {
                     "checkout", "preview order", "place order", "show total",
+                    "order kar do", "order karo", "order kr do", "ऑर्डर कर दो",
+                    "order", "review order", "please placed order", "please place order",
+                    "pay", "place my order", "place the order", "please place my order",
                     "total dikhao", "bill dikhao", "checkout karo",
                 }
             ):
@@ -685,6 +731,10 @@ class Shopping:
                 ):
                     bounds = bounds.model_copy(update={"max_eta_minutes": eta})
                 return await self._preview(revision, bounds, menu)
+            if revision is not None and menu and not swap and answer in NO:
+                self._menu, self._revision = menu, revision
+                return Reply(self._turn, "Cart unchanged. Review your order when ready.",
+                             cart=await _read(self._client, "view_cart", {}))
             if swap:
                 result = await choose_swap(self._client, swap, text, **context)
                 if result.endswith("?"):

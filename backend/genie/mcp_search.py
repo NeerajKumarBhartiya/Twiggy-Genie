@@ -84,6 +84,40 @@ def restaurant_request(text):
     return (other[1].strip(), False) if other else ("", False)
 
 
+# Exact requests only. Leave compound requests and negations to the planner.
+_SIMPLE_DISH = re.compile(
+    r"(?:(?:bhai|please) )?(?:(?:i said|i want|show me|find|mujhe|मुझे) )?"
+    r"(?:(veg|vegetarian) )?"
+    r"(biryani|बिरयानी|dosa|idli|rasmalai|gulab jamun|paneer|fried rice|"
+    r"pav bhaji|chole bhature|noodles|paratha|thali|kathi roll|brownie)"
+    r"(?: chahiye| चाहिए| please)?(?: under ₹?([1-9][0-9]{0,4}))?"
+    r"(?: within ([1-9][0-9]{0,2}) minutes?)?"
+)
+
+
+def normalize_food(text):
+    return re.sub(r"\b(?:briyani|biriyani|biryanii)\b", "biryani", text, flags=re.I)
+
+
+def dish_request(text, filters):
+    words = " ".join(normalize_food(text).casefold().split()).rstrip(".!?।")
+    match = _SIMPLE_DISH.fullmatch(words)
+    if not match:
+        return None
+    veg, dish, price, eta = match.groups()
+    if veg and filters.diet not in (None, "veg", "jain"):
+        return None
+    changes = {"dish": "biryani" if dish == "बिरयानी" else dish, "cuisine": None}
+    if veg and filters.diet is None:
+        changes["diet"] = "veg"
+    if price:
+        cap = int(price) * 100 - 1
+        changes["max_unit_paise"] = min(cap, filters.max_unit_paise or cap)
+    if eta:
+        changes["max_eta_minutes"] = min(int(eta), filters.max_eta_minutes or int(eta))
+    return filters.model_copy(update=changes, deep=True)
+
+
 async def search(
     client, text: str, required: SearchFilters, *, api_key: str, transport=None, dialogue=None
 ) -> tuple[SearchProposal, dict]:

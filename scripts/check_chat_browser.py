@@ -16,7 +16,7 @@ ASSETS = {
 def check(browser, width, height):
     context = browser.new_context(viewport={"width": width, "height": height},
                                   service_workers="block")
-    calls, errors = [], []
+    calls, errors, profiles = [], [], []
 
     def respond(route):
         req = route.request
@@ -30,11 +30,20 @@ def check(browser, width, height):
             return route.fulfill(path=Path("frontend") / name, content_type=mime)
         calls.append(path)
         if path == "/api/eval/token":
-            return route.fulfill(json={"token": "offline"})
+            profiles.append(req.post_data_json)
+            return route.fulfill(json={"token": f"offline-{len(profiles)}"})
+        if path == "/api/auth/logout":
+            return route.fulfill(status=204)
         if path == "/api/cart":
             return route.fulfill(json={"quantities": {}})
         if path == "/api/genie/chat":
             data = req.post_data_json
+            if data.get("text") == "Quick bite":
+                if len(profiles) == 2:
+                    return route.fulfill(status=401, json={})
+                reply = {"message": "Fresh guest search", "needs_search": True}
+                return route.fulfill(content_type="text/event-stream",
+                                     body="event: reply\ndata: " + json.dumps(reply) + "\n\n")
             if data.get("text") in {"show restaurants", "1"}:
                 if data["text"] == "show restaurants":
                     reply = {"turn": "a"*27, "message": "Which restaurant would you like to explore?",
@@ -129,6 +138,21 @@ def check(browser, width, height):
     clear = page.get_by_role("button", name="Clear restaurant feedback")
     clear.click()
     expect(clear).to_be_hidden()
+    page.locator("#prefs").click()
+    page.locator("#diets").select_option("nonveg")
+    page.get_by_role("checkbox", name="peanut", exact=True).check()
+    page.locator("#budget").fill("350")
+    page.locator("#save").click()
+    quick = page.get_by_role("button", name="Quick bite", exact=True)
+    quick.click()
+    expect(page.get_by_role("log")).to_contain_text("Guest session ended")
+    expect(send).to_be_enabled()
+    if len(profiles) != 2 or calls.count("/api/genie/chat") != 4:
+        errors.append("Unexpected automatic replay")
+    quick.click()
+    expect(page.get_by_role("log")).to_contain_text("Fresh guest search")
+    if len(profiles) != 3 or profiles[-1] != profiles[-2] or profiles[-1]["allergens"] != ["peanut"]:
+        errors.append("Guest preferences lost after expiry")
     if errors:
         raise AssertionError(errors)
     context.close()

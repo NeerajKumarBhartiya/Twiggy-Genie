@@ -123,6 +123,10 @@ function translated(s) {
   if(m) return local(`मात्रा अब ${m[1]} है।`,`Quantity ab ${m[1]} hai.`);
   m=s.match(/^The quantity is already (\d+)\.$/);
   if(m) return local(`मात्रा पहले से ${m[1]} है।`,`Quantity pehle se ${m[1]} hai.`);
+  const missing=s.match(/^No (.+) matched in this city with your filters[.]/);
+  if(missing) return local(
+    "आपकी शर्तों के साथ इस शहर में "+missing[1]+" नहीं मिली। दूसरे रेस्तराँ और व्यंजन दिखाऊँ?",
+    "Aapki sharton par is city mein "+missing[1]+" nahi mili. Doosre restaurants aur dishes dikhaun?");
   if(s.startsWith("I couldn't find")&&s.endsWith("?"))
     return local("आपकी शर्तों पर यह नहीं मिला। क्या इन्हीं शर्तों पर दूसरे विकल्प दिखाऊँ?","Aapki sharton par yeh nahi mila. Unhi sharton par aur options dikhaun?");
   if(s.startsWith("No matches within")) return local("इन शर्तों पर कुछ नहीं मिला। और क्या खोजें?","In sharton par kuch nahi mila. Aur kya dhoondhein?");
@@ -136,6 +140,7 @@ function translated(s) {
 }
 function chatCommand(text) {
   const key=text.toLowerCase().replace(/\s+/g," ").replace(/[.!।]+$/,"");
+  if(/^(?:order kar do|order karo|order kr do|ऑर्डर कर दो|order|review order|please placed order|please place order|pay|place my order|place the order|please place my order)$/.test(key)) return "checkout";
   const commands=new Map([
     ["पहला","first"],["पहला वाला","first"],["पहला वाला डाल दो","first"],
     ["pehla wala","first"],["pehla wala add karo","first"],["पहला वाला जोड़ दो","first"],
@@ -271,8 +276,11 @@ function reset() {
   $("text").value="";
   refresh();
 }
-function forget() {
-  votes={}; token=""; member=false; cart=null; limit=null; profile=defaults();
+function forget(keepGuest=false) {
+  if(!keepGuest || member) {
+    votes={}; limit=null; profile=defaults();
+  }
+  token=""; member=false; cart=null;
   names.clear(); chat=crypto.randomUUID(); reset();
 }
 async function api(path,body,method=body?"POST":"GET") {
@@ -282,13 +290,22 @@ async function api(path,body,method=body?"POST":"GET") {
   const res=await fetch("/api/"+path,{method,headers,body:JSON.stringify(body),
     redirect:"error",cache:"no-store",signal:AbortSignal.timeout(60000)});
   if (!res.ok) {
-    if(res.status===401 && token) forget();
+    if(res.status===401 && token && headers.Authorization==="Bearer "+token) {
+      // Keep guest settings only. Discard the old cart and all approval state.
+      const guest=!member && (path==="genie/chat" || path==="cart");
+      forget(guest);
+      if(guest) throw new Error("guest_expired");
+    }
     throw new Error(String(res.status));
   }
   if(path==="genie/chat") return res;
   if(res.status!==204) return res.json();
 }
 function problem(e) {
+  if(e.message==="guest_expired") return tr(
+    "Guest session ended. Your food preferences are still here. Start a new search. The previous cart is unavailable.",
+    "गेस्ट सत्र समाप्त हुआ। खाने की पसंद सुरक्षित है। नई खोज करें। पुराना कार्ट उपलब्ध नहीं है।",
+    "Guest session khatam ho gaya. Food preferences wahi hain. Nayi search karein. Purana cart available nahi hai.");
   if (e.message==="501") return "Preview only. Start the commerce server to use chat.";
   if (e.name==="TimeoutError") return "Timed out. Check your order before trying again.";
   return ({"401":"Sign in again or check your credentials.","409":"This request conflicts with existing data.",
@@ -501,6 +518,8 @@ function opening(text) {
       return {message:hello+" Your cart is saved. Review it or tell me what else you’d like."};
     return {message:hello+" What are you craving today?"};
   }
+  if(!turn && /^(?:mai|main) bhi (?:badhiya|badiya|theek) (?:hoon|hu|hun)$/.test(words))
+    return {message:"Achha laga sunke! Jab mann ho, batao kya khana hai."};
   // Decline a suggestion locally. Active approvals always go to the server.
   if(!turn && /^(?:no(?: thanks)?|nope|nahi(?: yaar)?|nahin|kuchh? nahi|नहीं|कुछ नहीं)$/.test(words)) {
     budgetFor="";
@@ -630,7 +649,10 @@ async function send(value,internal=false) {
   } finally {
     if(token) {
       try {cart=await api("cart");}
-      catch {cart=null;ready=false;say("Cart unavailable. Check before retrying.");}
+      catch(e) {
+        cart=null;ready=false;
+        say(e.message==="guest_expired"||e.message==="401" ? problem(e) : "Cart unavailable. Check before retrying.");
+      }
     }
     busy=false;refresh();
     $("log").scrollTop=$("log").scrollHeight;

@@ -67,6 +67,49 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
         with patch("backend.genie.mcp_search.plan_search", return_value=proposal):
             return await self.flow.find(text, required, api_key="fixture")
 
+    async def test_biryani_correction_from_picker_and_shortlist(self):
+        from backend.genie.planner import Dialogue
+
+        await self.start(self.cases[6], "show restaurants")
+        self.profile = UserProfile(city="Bengaluru", diet="veg", allergens=[], budget=500,
+                                   address="Test", latitude=12.968014, longitude=77.587095)
+        filters = SearchFilters(max_unit_paise=49999)
+        missing = await self.flow.find("briyani under 500", filters, api_key="fixture", dialogue=Dialogue())
+        self.assertTrue(missing.offer_alternatives)
+        self.assertIn("biryani", missing.message)
+        options = await self.flow.follow("haan", turn=missing.turn, **self.ctx)
+        self.assertTrue(options.restaurants)
+        corrected = await self.flow.follow("bhai mujhe briyani chahiye", turn=options.turn, **self.ctx)
+        self.assertIn("biryani", corrected.message)
+        self.assertTrue(corrected.offer_alternatives)
+        choices = await self.flow.follow("yes", turn=corrected.turn, **self.ctx)
+        menu = await self.flow.follow("1", turn=choices.turn, **self.ctx)
+        self.assertTrue(menu.options)
+        retry = await self.flow.follow("i said briyani", turn=menu.turn, **self.ctx)
+        self.assertIn("biryani", retry.message)
+        narrower = await self.flow.follow("350", turn=retry.turn, **self.ctx)
+        self.assertTrue(narrower.offer_alternatives)
+        denied = await self.flow.follow("500", turn=narrower.turn, **self.ctx)
+        self.assertIn("raise", denied.message)
+        stop = await self.flow.follow("nothing", turn=denied.turn, **self.ctx)
+        self.assertTrue(stop.needs_search)
+        self.assertNotIn("add_to_cart", self.calls)
+
+    async def test_hyderabad_biryani_no_clarification(self):
+        from backend.genie.planner import Dialogue
+
+        await self.start(self.cases[6], "show restaurants")
+        self.profile = UserProfile(city="Hyderabad", diet="veg", allergens=[], budget=500,
+                                   address="Test", latitude=17.389227, longitude=78.48036)
+        for query in ("Show me biryani within 30 minutes", "mujhe briyani chahiye", "i want biriyani"):
+            with patch("backend.genie.mcp_search.plan_search", side_effect=AssertionError):
+                menu = await self.flow.find(query, SearchFilters(max_eta_minutes=30),
+                                            api_key="fixture", dialogue=Dialogue())
+            self.assertTrue(menu.options)
+            for item in menu.options:
+                self.assertIn("biryani", item["name"].lower())
+                self.assertLessEqual(item["eta_minutes"], 30)
+
     async def test_personalized_browse_respects_constraints(self):
         from backend.genie.planner import Dialogue
 
