@@ -42,7 +42,7 @@ function detectLanguage(text) {
   if(/[\u0900-\u0963]/.test(text)) language="hi";
   else if (/\b(namaste|namaskar|kya|rahe|kaisi|tum|mujhe|mujhko|pata|yaar|kharab|kam|mann|aaj|bhookh?|bhukh?|kuch|khaun|khana|chahiye|batao|dikhao|karo|kar do|wala|wali|bina|nahi|kaise|shukriya|dhanyavaad|rupaye|se kam|ke andar|teekha|tikha|hai)\b/i.test(text))
     language="mix";
-  else if (/^(?:(?:actually|okay|ok|well|instead|yes)[, ]+)*(?:hi|hello|hey|thanks|thank you|help|how are you|i am|i'm|i want|find|show|please|can you|make it|in english)\b/i.test(text))
+  else if (/^(?:(?:actually|okay|ok|well|instead|yes)[, ]+)*(?:something|anything|spicy|hi|hello|hey|thanks|thank you|help|how are you|i am|i'm|i want|find|show|please|can you|make it|in english)\b/i.test(text))
     language="en";
 }
 function tr(en,hi,mix) {
@@ -94,7 +94,7 @@ function translated(s) {
   if(language==="en") return s;
   const local=(hi,mix)=>tr(s,hi,mix);
   if(phrases.has(s)) return local(...phrases.get(s));
-  if(s.startsWith("Namaste!")||s.startsWith("Hi!")) {
+  if(/^(?:Namaste|Hi)! (?:What are you craving today|You can continue|What.+your budget in rupees|Your cart is saved)/.test(s)) {
     if(turn) return local("नमस्ते! पिछली बातचीत जारी रख सकते हैं।","Namaste! Jahan ruke the, wahin se aage badhein?");
     if(budgetFor) return translated("What’s your spending limit in rupees?");
     return local("नमस्ते! आज आपका क्या खाने का मन है?","Namaste! Aaj kya khane ka mann hai?");
@@ -389,10 +389,10 @@ function opening(text) {
       "बस, आज के खाने की बात करते हैं! क्या खाने का मन है?",
       "Bas, khaane ki baat karne ko ready hoon! Aaj kya scene hai?")};
   }
-  if(/^(?:कैसे हो|how are you|kaise ho|kya haal hai)$/.test(words))
+  if(/^(?:(?:hi|hey|hello|namaste|नमस्ते)[, ]+)?(?:कैसे हो|how are you|kaise ho|kya haal hai)$/.test(words))
     return {message:turn?"I’m ready to help. We can continue where we left off.":
       budgetFor?"I’m ready to help. What’s your budget in rupees?":
-      "I’m ready to help you find a meal. What are you craving?"};
+      tr("Hi! I’m ready to help. How’s your day going?", "नमस्ते! आप कैसे हैं?", "Hi! Main badhiya hoon. Aap kaise ho?")};
   if(/^(मदद|help|what can you do|how does this work)$/.test(words))
     return {message:"I can find food, edit your cart and track simulated orders. Try “spicy veg under ₹300”."};
   // Leave real selections, quantity changes and confirmations to the server.
@@ -412,7 +412,7 @@ function opening(text) {
       budgetFor="";
       return {query:text};
     }
-    const match=words.match(/^(?:(?:around|under|below|max|up to|about|lagbhag) )?(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)(?: ?(?:rupees|rupaye|rs|se kam|ke andar|तक|रुपये|से कम|के अंदर))?$/);
+    const match=words.match(/^(?:(?:around|under|below|max|up to|about|lagbhag) )?(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)(?: ?(?:rupees|rupaye tak|रुपये तक|rupaye|rs|se kam|ke andar|तक|रुपये|से कम|के अंदर))?$/);
     if(!match) return {message:"What’s your limit in rupees? Try ₹300, or say cancel to start over."};
     const query=budgetFor+" under ₹"+match[1];
     if(search(query)===null) return {message:"Please enter a valid budget, like ₹300."};

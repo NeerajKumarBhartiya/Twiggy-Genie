@@ -68,6 +68,7 @@ class Dialogue:
     units: int = 1
     skip_paneer: bool = False
     recovering: bool = False
+    simple_preferences: bool = True
     filters: SearchFilters = field(default_factory=SearchFilters, repr=False)
 
     def remember(self, text, question, topic, filters):
@@ -84,7 +85,7 @@ class Dialogue:
                 bounds[key] = min(value, bounds.get(key, value))
         if self.topic == "budget":
             amount = re.fullmatch(
-                r"(?:₹|rs\.?|inr)?\s*([0-9]{1,7})(?:\s*(?:rs|rupees|rupaye|रुपये))?",
+                r"(?:₹|rs\.?|inr)?\s*([0-9]{1,7})(?:\s*(?:rs|rupees|rupaye|रुपये))?(?:\s+(?:tak|तक|ke andar|के अंदर))?[.!।]?",
                 text, re.I,
             )
             if amount and 1 <= int(amount[1]) <= 1000000:
@@ -180,6 +181,8 @@ def parse_question(raw, dialogue=None):
         args = json.loads(fn["arguments"], object_pairs_hook=_unique)
         if set(args) != {"topic", "question"} or args["topic"] not in ("budget", "taste", "meal"):
             raise ValueError
+        if dialogue and args["topic"] == "budget" and dialogue.filters.max_unit_paise is not None:
+            raise safe_question("taste", dialogue.language, dialogue.topic)
         q = args["question"]
         if isinstance(q, str):
             q = " ".join(q.split())
@@ -213,6 +216,16 @@ async def plan_search(
         or " " in api_key
     ):
         raise PlanningError("Invalid credential format")
+    # Only answer a standalone taste choice locally if no free-form request is pending.
+    if dialogue and dialogue.simple_preferences and re.fullmatch(
+        r"(?:something )?spicy(?: please)?[.!]?|(?:kuch )?(?:teekha|tikha)[.!]?|(?:कुछ )?तीखा[।!]?",
+        text.strip().casefold(),
+    ):
+        args = required.model_dump(exclude_none=True, exclude_unset=True)
+        args["min_spice"] = max(3, required.min_spice)
+        return SearchProposal(checked_search("search_restaurants", args, required), None, None)
+    if dialogue:
+        dialogue.simple_preferences = False
     instructions = (
         "Catalogue cuisines are Biryani, Chinese, "
         "Desserts, Healthy, North Indian, Seafood, South Indian and Street Food. "

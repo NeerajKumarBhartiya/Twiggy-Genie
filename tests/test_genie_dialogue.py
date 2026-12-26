@@ -114,18 +114,14 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_failed_openers_preserve_budget_question_and_paneer_preference(self):
-        with self.assertLogs("backend.genie.shopping", level="WARNING") as logs:
-            mood = await self.ask("Mood kharab hai, kuch suggest karo.", SearchFilters())
-            self.assertFalse(self.requests)
-            budget = await self.ask("Budget bhi kam hai.", SearchFilters())
+        mood = await self.ask("Mood kharab hai, kuch suggest karo.", SearchFilters())
+        budget = await self.ask("Budget bhi kam hai.", SearchFilters())
         self.assertIn("chatpata", mood.message)
         self.assertIn("rupaye", budget.message)
-        self.assertNotIn("Mood kharab", str(logs.output))
-        self.assertIn("question_validation", str(logs.output))
         paneer = await self.ask("Paneer nahi chahiye.", SearchFilters())
         self.assertIn("rupaye", paneer.message)
         self.assertTrue(self.dialogue.skip_paneer)
-        self.assertEqual(len(self.requests), 1)
+        self.assertFalse(self.requests)
         self.client.call_tool.assert_not_awaited()
         _, filters, limits = self.dialogue.prepare(
             "200", SearchFilters(), CheckoutLimits(), CheckoutLimits()
@@ -166,4 +162,54 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(filters.max_unit_paise, 20000)
         self.assertEqual(limits.max_total_paise, 19999)
+        self.client.call_tool.assert_not_awaited()
+
+    async def test_budget_paneer_then_english_spice(self):
+        previous = CheckoutLimits()
+        async def send(text, current=None, caps=None):
+            nonlocal previous
+            text, filters, previous = self.dialogue.prepare(
+                text, current or SearchFilters(), caps or CheckoutLimits(), previous
+            )
+            return await self.ask(text, filters)
+
+        await send("Aaj mood kharab hai, kuch suggest karo.")
+        await send("Budget bhi kam hai.")
+        answer = await send("200 rupaye tak.", SearchFilters(max_unit_paise=20000),
+                            CheckoutLimits(max_total_paise=19999))
+        self.assertIn("Teekha", answer.message)
+        self.assertNotIn("Kitne", (await send("Paneer nahi chahiye.")).message)
+        self.assertTrue(self.dialogue.skip_paneer)
+        self.dialogue.language = "en"
+        page = {"items": [], "total": 0, "offset": 0, "limit": 100}
+        self.client.call_tool.return_value = Mock(structured_content=page,
+                                                 model_dump=Mock(return_value={}))
+        await send("Something spicy please.")
+        self.assertEqual(previous.max_total_paise, 19999)
+        self.assertFalse(self.requests)
+        self.client.call_tool.assert_awaited_once_with(
+            "search_restaurants", {"max_unit_paise": 20000, "min_spice": 3, "limit": 100}
+        )
+
+    def test_budget_suffixes_only_match_standalone_amounts(self):
+        self.dialogue.topic = "budget"
+        for text in ("200 rupaye tak.", "₹200 तक", "200 रुपये तक।", "200 ke andar"):
+            _, filters, _ = self.dialogue.prepare(
+                text, SearchFilters(), CheckoutLimits(), CheckoutLimits()
+            )
+            self.assertEqual(filters.max_unit_paise, 20000)
+        text = "200 rupaye tak without peanuts"
+        self.assertEqual(self.dialogue.prepare(
+            text, SearchFilters(), CheckoutLimits(), CheckoutLimits()
+        )[0], text)
+
+    async def test_spice_followup_does_not_discard_unresolved_dish(self):
+        await self.ask("Dosa without peanuts", SearchFilters(),
+                       call("ask_preference", topic="taste", question="How spicy?"))
+        with self.assertLogs("backend.genie.shopping", level="WARNING") as logs:
+            await self.ask("Something spicy please.", SearchFilters())
+        self.assertEqual(len(self.requests), 2)
+        self.assertIn("peanut", self.dialogue.exclusions)
+        self.assertIn("question_validation", str(logs.output))
+        self.assertNotIn("Dosa", str(logs.output))
         self.client.call_tool.assert_not_awaited()

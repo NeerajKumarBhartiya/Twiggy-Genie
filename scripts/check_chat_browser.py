@@ -37,7 +37,7 @@ def check(browser, width, height):
             data = req.post_data_json
             if data.get("language") != "en" or data.get("fresh") is not True:
                 errors.append("Expected fresh English search after language switch")
-            if data.get("text") != "Actually, show me something spicy under ₹300.":
+            if data.get("text") != "Something spicy under ₹300.":
                 errors.append("Unexpected chat request")
             if data.get("limits", {}).get("max_total_paise") != 29999:
                 errors.append("Budget changed")
@@ -56,6 +56,7 @@ def check(browser, width, height):
     send = page.get_by_role("button", name="Send message")
     for text, expected in [
         ("Hi", "Hi! What are you craving today?"),
+        ("Hi, kaise ho?", "Aap kaise ho?"),
         ("Hey, kya kar rahe ho?", "Aaj kya scene hai?"),
         ("I am hungry", "What sounds good right now"),
         ("Mujhe bhook lagi hai", "Kuch teekha, halka ya meetha"),
@@ -69,7 +70,7 @@ def check(browser, width, height):
         expect(page.get_by_role("log")).to_contain_text(expected)
     if calls:
         raise AssertionError("Local messages triggered API calls")
-    box.fill("Actually, show me something spicy under ₹300.")
+    box.fill("Something spicy under ₹300.")
     send.click()
     expect(page.get_by_role("log")).to_contain_text("Offline reply received")
     expect(send).to_be_enabled()

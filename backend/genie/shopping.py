@@ -137,7 +137,20 @@ class Shopping:
             # Standalone mood and budget openers need no model or catalogue request.
             if dialogue:
                 preference = preference_fallback(words, dialogue.language)
-                if preference and not dialogue.history:
+                if (dialogue.simple_preferences and dialogue.topic == "budget"
+                        and required.max_unit_paise is not None
+                        and re.fullmatch(r"budget up to ₹[0-9]+", words)):
+                    question = {
+                        "mix": "Theek hai, isi budget mein dekhenge. Teekha, halka ya meetha?",
+                        "hi": "ठीक है, इसी बजट में देखेंगे। तीखा, हल्का या मीठा?",
+                        "en": "Got it. Would you like something spicy, light or sweet?",
+                    }[dialogue.language]
+                    dialogue.remember(text, question, "taste", required)
+                    return Reply(self._turn, question, needs_search=True)
+                if preference and (not dialogue.history or (
+                    dialogue.simple_preferences and preference[0] == "budget"
+                    and required.max_unit_paise is None
+                )):
                     topic, question = preference
                     dialogue.remember(text, question, topic, required)
                     return Reply(self._turn, question, needs_search=True)
@@ -147,7 +160,7 @@ class Shopping:
                 r"(?:paneer|पनीर) (?:nahi|nahin|नहीं)(?: chahiye| चाहिए)?)",
                 words.rstrip("।"),
             ):
-                budget = dialogue.topic == "budget"
+                budget = dialogue.topic == "budget" and required.max_unit_paise is None
                 question = {
                     "mix": "Paneer wali dishes nahi dikhaunga. " + (
                         "Kitne rupaye tak dekhein?" if budget else "Kya khane ka mann hai?"),
