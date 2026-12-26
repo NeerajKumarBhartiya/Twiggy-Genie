@@ -101,6 +101,40 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
         result = dish_request("biryani under 500 within 30 minutes", filters)
         self.assertEqual((result.max_unit_paise, result.max_eta_minutes), (0, 0))
 
+    def test_multilingual_exclusion_lists(self):
+        from backend.genie.mcp_search import explicit_exclusions
+
+        both = {"dairy", "peanut"}
+        for phrase, expected in (
+            ("I can't eat peanuts", {"peanut"}),
+            ("मुझे मूंगफली और दूध से एलर्जी है", both),
+            ("moongfali aur doodh mat daalna", both),
+            ("Avoid peanut oil and soy", {"peanut", "soy"}),
+            ("Bhai, mujhe kuch spicy chahiye under ₹300, moongfali aur doodh mat daalna.", both),
+            ("I CAN’T eat: peanut oil, दूध & eggs!", both | {"egg"}),
+            ("bina moongphali/दूध", both),
+            ("मूँगफली का तेल और दूध मत डालना।", both),
+            ("Allergic to tree-nuts, soya sauce and gluten", {"tree_nut", "soy", "gluten"}),
+            ("I cannot have shellfish or milk powder", {"shellfish", "dairy"}),
+            ("peanut butter and soy sauce please", set()),
+            ("मुझे मूंगफली और दूध चाहिए", set()),
+            ("I can eat peanuts. Avoid soy", {"soy"}),
+            ("no coconut oil and egg fried rice", set()),
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(explicit_exclusions(phrase), expected)
+
+    async def test_mixed_language_allergens_refresh_real_menu(self):
+        case = self.cases[6] | {"profile": dict(self.cases[6]["profile"], allergens=[])}
+        menu = await self.start(case, "Order from Chaat House 49")
+        self.assertTrue(menu.options)
+        fresh = await self.flow.follow("moongfali aur doodh mat daalna", turn=menu.turn, **self.ctx)
+        self.assertTrue(fresh.options)
+        self.assertEqual(set(self.flow._shown.filters.avoid), {"peanut", "dairy"})
+        for row in fresh.options:
+            self.assertFalse({"peanut", "dairy"}.intersection(self.dishes[row["id"]]["allergens"]))
+        self.assertNotIn("add_to_cart", self.calls)
+
     def test_compound_allergy_phrases(self):
         from backend.genie.mcp_search import explicit_exclusions
 

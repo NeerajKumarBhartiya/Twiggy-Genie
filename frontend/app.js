@@ -602,15 +602,6 @@ function opening(text) {
     return {message:"I can find food, edit your cart and track simulated orders. Try “spicy veg under ₹300”."};
   // Leave real selections, quantity changes and confirmations to the server.
   if(turn) return {query:text};
-  if(/^(?:(?:mai|main|mujhe) )?(?:kuchh? )?(?:meetha|mitha|मीठा)(?: dish| chahiye)?$/.test(words)) {
-    budgetFor="";
-    return {query:text};
-  }
-  if(/^(?:मुझे )?(?:कुछ )?(?:तीखा|हल्का|मीठा)(?: खाना है)?$/.test(words) ||
-      /^(?:mujhe )?(?:kuch )?(?:teekha|halka|meetha)(?: khana hai)?$/.test(words)) {
-    budgetFor=words;
-    return {message:"What’s your spending limit in rupees?",choices:["₹150","₹250","₹300"]};
-  }
   if(budgetFor) {
     if(/^(cancel|stop|no|nahi|नहीं|रद्द|never mind|nevermind)$/.test(words)) {
       budgetFor="";
@@ -622,11 +613,40 @@ function opening(text) {
       return {query:text};
     }
     const match=words.match(/^(?:(?:around|under|below|max|up to|about|lagbhag) )?(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)(?: ?(?:rupees|rupaye tak|रुपये तक|rupaye|rs|se kam|ke andar|तक|रुपये|से कम|के अंदर))?$/);
-    if(!match) return {message:"What’s your limit in rupees? Try ₹300, or say cancel to start over."};
+    if(!match) {
+      // Keep follow-up constraints verbatim until the budget is supplied.
+      // Only search after an amount. Never turn a pending reply into checkout.
+      const combined=budgetFor+", "+text;
+      if(combined.length>475) {
+        budgetFor="";
+        return {message:"Please resend the full request with all restrictions and your budget."};
+      }
+      if(!/[a-zA-Z\u0900-\u0963]/.test(text))
+        return {message:"Please enter a valid budget, like ₹300."};
+      const parsed=search(combined);
+      if(!parsed) return {message:"Please resend your restrictions with a valid amount."};
+      if(/(?:under|below|less than)\s*(?:₹|rs\.?|inr)?\s*\d/i.test(text) && parsed.filters.max_unit_paise!=null) {
+        budgetFor="";
+        return {query:combined};
+      }
+      budgetFor=combined;
+      return {message:tr("I’ll include that in the search. What’s your budget in rupees?",
+        "इसे खोज में शामिल करूँगा। आपका बजट कितने रुपये है?",
+        "Isse search mein shamil karunga. Budget kitna hai?")};
+    }
     const query=budgetFor+" under ₹"+match[1];
     if(search(query)===null) return {message:"Please enter a valid budget, like ₹300."};
     budgetFor="";
     return {query};
+  }
+  if(/^(?:(?:mai|main|mujhe) )?(?:kuchh? )?(?:meetha|mitha|मीठा)(?: dish| chahiye)?$/.test(words)) {
+    budgetFor="";
+    return {query:text};
+  }
+  if(/^(?:मुझे )?(?:कुछ )?(?:तीखा|हल्का|मीठा)(?: खाना है)?$/.test(words) ||
+      /^(?:mujhe )?(?:kuch )?(?:teekha|halka|meetha)(?: khana hai)?$/.test(words)) {
+    budgetFor=words;
+    return {message:"What’s your spending limit in rupees?",choices:["₹150","₹250","₹300"]};
   }
   // Only standalone requests qualify. Pass dishes, allergies and active turns through.
   if(/^(?:मुझे )?कुछ अच्छा खाने का मन है$/.test(words) ||

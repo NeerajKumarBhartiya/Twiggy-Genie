@@ -37,6 +37,21 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
             dialogue=self.dialogue,
         )
 
+    async def test_allergy_list_survives_clarification_and_planner_omission(self):
+        first = await self.ask("मुझे मूंगफली और दूध से एलर्जी है", SearchFilters(),
+                               call("ask_preference", topic="taste", question="How spicy?"))
+        self.assertTrue(first.needs_search)
+        self.client.call_tool.assert_not_awaited()
+        page = {"items": [], "total": 0, "offset": 0, "limit": 100}
+        self.client.call_tool.return_value = Mock(structured_content=page,
+                                                  model_dump=Mock(return_value={}))
+        await self.ask("something spicy", SearchFilters(max_unit_paise=29999),
+                       call("search_restaurants", min_spice=3, max_unit_paise=29999, avoid=["soy"]))
+        self.client.call_tool.assert_awaited_once_with(
+            "search_restaurants", {"avoid": ["dairy", "peanut", "soy"], "min_spice": 3,
+                                   "limit": 100, "max_unit_paise": 29999}
+        )
+
     async def test_mood_then_budget_then_catalogue(self):
         question = "Aaj kuch halka try karein?"
         first = await self.ask("Mood kharab hai, bina moongfali", SearchFilters(),

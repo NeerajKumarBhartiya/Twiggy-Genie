@@ -58,6 +58,12 @@ def check(browser, width, height):
             return route.fulfill(json={"quantities": {}})
         if path == "/api/genie/chat":
             data = req.post_data_json
+            if data.get("text","").startswith("mujhe kuch teekha"):
+                if "moongfali aur doodh mat daalna" not in data["text"] or data["limits"].get("max_total_paise") != 29999:
+                    errors.append("Budget reply lost allergy context or price cap")
+                reply = {"message": "Restrictions received", "needs_search": True}
+                return route.fulfill(content_type="text/event-stream",
+                                     body="event: reply\ndata: " + json.dumps(reply) + "\n\n")
             if data.get("text") == "Quick bite":
                 if len(profiles) == 2:
                     return route.fulfill(status=401, json={})
@@ -207,6 +213,15 @@ def check(browser, width, height):
     expect(page.get_by_role("log")).to_contain_text("Fresh guest search")
     if len(profiles) != 3 or profiles[-1] != profiles[-2] or profiles[-1]["allergens"] != ["peanut"]:
         errors.append("Guest preferences lost after expiry")
+    page.get_by_role("button", name="New search").click()
+    before = calls.count("/api/genie/chat")
+    for message in ("mujhe kuch teekha", "moongfali aur doodh mat daalna", "300"):
+        box.fill(message)
+        send.click()
+    expect(page.get_by_role("log")).to_contain_text("Restrictions received")
+    expect(send).to_be_enabled()
+    if calls.count("/api/genie/chat") != before + 1:
+        errors.append("Unexpected model requests while waiting for budget")
     if errors:
         raise AssertionError(errors)
     context.close()

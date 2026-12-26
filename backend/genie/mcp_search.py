@@ -1,6 +1,7 @@
 """Run a validated search through the caller's authenticated MCP session."""
 
 import re
+import unicodedata
 from dataclasses import replace
 
 from backend.commerce.search import SearchFilters
@@ -8,55 +9,72 @@ from backend.genie.planner import PlanningError, SearchProposal, plan_search
 from backend.genie.search_plan import checked_search
 
 
-_FOODS = {
-    "milk": ("dairy",), "dairy": ("dairy",), "egg": ("egg",),
-    "gluten": ("gluten",), "peanut": ("peanut",), "groundnut": ("peanut",),
-    "soy": ("soy",), "soya": ("soy",), "shellfish": ("shellfish",),
-    "tree nut": ("tree_nut",), "nut": ("peanut", "tree_nut"),
+# Match whole ingredients in any supported script. Keep Devanagari combining
+# marks attached to words instead of treating them as regex word boundaries.
+_ALIASES = {
+    "peanut": "peanut peanuts groundnut groundnuts moongfali mungfali moongphali "
+              "mungphali moongfalli मूंगफली मूँगफली मूगफली",
+    "dairy": "milk dairy doodh dudh दूध डेयरी",
+    "egg": "egg eggs anda ande अंडा अंडे अण्डा अण्डे",
+    "gluten": "gluten ग्लूटेन",
+    "soy": "soy soya सोया",
+    "shellfish": "shellfish शेलफिश",
+    "tree_nut": "treenut treenuts",
 }
-_TERM = r"\b(?:" + "|".join(_FOODS) + r")s?\b"
-
-
-# Match explicit Hindi / Hinglish exclusions without treating a dish name as a ban.
-_LOCAL_FOODS = {
-    "peanut": r"मू[ँं]?गफली|मूँगफली|mungfali|moongfali|peanuts?",
-    "dairy": r"दूध|डेयरी|doodh|dudh|milk|dairy",
-    "egg": r"अंडा|अंडे|anda|ande|eggs?",
-    "soy": r"सोया|soya?",
-    "gluten": r"ग्लूटेन|gluten",
-    "shellfish": r"शेलफिश|shellfish",
-    "tree_nut": r"ट्री नट्स|tree nuts?",
-}
-
-
-def local_exclusions(words: str) -> set[str]:
-    result = set()
-    for name, term in _LOCAL_FOODS.items():
-        food = rf"(?:{term})"
-        if re.search(
-            rf"(?:^|[ ,])(?:(?:बिना|bina) {food}|{food} "
-            rf"(?:के बिना|मत डालो|नहीं|से एलर्जी|फ्री|ke bina|mat dalo|nahi|se allergy|free))"
-            r"(?=$|[ ,.!?।])", words
-        ):
-            result.add(name)
-    return result
+_FOODS = {word: (name,) for name, words in _ALIASES.items() for word in words.split()}
+_FOODS.update({"nut": ("peanut", "tree_nut"), "nuts": ("peanut", "tree_nut")})
+_PREFIX = re.compile(
+    r"(?:^| )(?:no|without|avoid|allergic to|allergy to|free of|bina|बिना|"
+    r"(?:can't|cant|cannot|can not|don't|dont|do not) (?:eat|have|consume)|"
+    r"(?:don't|dont|do not) (?:add|include)|allergens?) $"
+)
+_SUFFIX = re.compile(
+    r" (?:free|allergies|allergy|se al{1,2}erg[iy]|ke bina|nahin?|"
+    r"mat (?:da{1,2}l(?:o|na)|add karo)|के बिना|मत डालो|मत डालना|नहीं|से एलर्जी|फ्री)(?: |$)"
+)
+_JOIN = {"and", "or", "aur", "ya", "और", "या", "&", "+", "/"}
+_FORMS = {"oil", "oils", "butter", "sauce", "powder", "flour", "tel", "तेल"}
 
 
 def explicit_exclusions(text: str) -> set[str]:
-    """Supplement planner filters for common explicit exclusions in this search."""
-    words = " ".join(re.sub(r"[-_]", " ", text.casefold()).split())
-    separator = r"(?: ?, ?(?:(?:and|or|aur) )?| ?[/&+] ?| (?:and|or|aur) )"
-    foods = rf"({_TERM}(?:{separator}{_TERM})*)"
-    lists = re.findall(
-        r"\b(?:no|without|avoid|allergic to|allergy to|free of|bina) " + foods, words
-    )
-    lists.extend(re.findall(foods + r" (?:free|(?:se )?allerg(?:y|ies)|ke bina)\b", words))
-    return local_exclusions(words) | {
-        key
-        for group in lists
-        for term in re.findall(_TERM, group)
-        for key in _FOODS[term.removesuffix("s")]
-    }
+    """Apply an explicit exclusion cue to its whole connected ingredient list."""
+    text = unicodedata.normalize("NFKC", text).casefold().replace("’", "'")
+    text = re.sub(r"[-_‐‑–—:()‘“”\"*]", " ", text)
+    text = re.sub(r"(?<![a-z])'|'(?![a-z])", " ", text)
+    text = re.sub(r"[,，、،;]", " , ", text)
+    text = re.sub(r"([/&+.!?।])", r" \1 ", text)
+    words = " ".join(text.split())
+    words = re.sub(r"(?<!\S)(?:tree nuts?|ट्री नट्स?)(?!\S)", "treenut", words)
+    tokens = words.split()
+    result = set()
+    i = 0
+    while i < len(tokens):
+        if tokens[i] not in _FOODS:
+            i += 1
+            continue
+        start = i
+        group = set()
+        while True:
+            group.update(_FOODS[tokens[i]])
+            i += 1
+            if tokens[i:i + 2] in (["ka", "tel"], ["का", "तेल"]):
+                i += 2
+            elif i < len(tokens) and tokens[i] in _FORMS:
+                i += 1
+            # Consume separators only when another known ingredient follows.
+            j = i
+            if j < len(tokens) and tokens[j] == ",":
+                j += 1
+            if j < len(tokens) and tokens[j] in _JOIN:
+                j += 1
+            if j == i or j >= len(tokens) or tokens[j] not in _FOODS:
+                break
+            i = j
+        before = " ".join(tokens[max(0, start - 4):start]) + " "
+        after = " " + " ".join(tokens[i:i + 4])
+        if _PREFIX.search(before) or _SUFFIX.match(after):
+            result.update(group)
+    return result
 
 
 # Catalogue names have a numeric branch suffix. Only bypass planning for
