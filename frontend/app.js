@@ -36,7 +36,114 @@ let chat=crypto.randomUUID(), turn="", ready=false, cart=null;
 const names=new Map();
 const welcome=$("welcome");
 const usual=$("usual"); // Keep the reference while the welcome panel is detached.
-const say=(text,cls="")=>add($("log"),"div",text,"bubble "+cls);
+// Chat language is per page. Short answers, dish names and button values inherit it.
+let language="en";
+function detectLanguage(text) {
+  if(/[\u0900-\u0963]/.test(text)) language="hi";
+  else if (/\b(namaste|namaskar|mujhe|mujhko|pata|yaar|kharab|kam|mann|aaj|bhookh?|bhukh?|kuch|khaun|khana|chahiye|batao|dikhao|karo|kar do|wala|wali|bina|nahi|kaise|shukriya|dhanyavaad|rupaye|se kam|ke andar|teekha|tikha|hai)\b/i.test(text))
+    language="mix";
+  else if (/^(?:hi|hello|hey|thanks|thank you|help|how are you|i am|i'm|i want|find|show|please|can you|make it|in english)\b/i.test(text))
+    language="en";
+}
+function tr(en,hi,mix) {
+  return language==="hi"?hi:language==="mix"?mix:en;
+}
+const phrases=new Map([
+  ["Okay, I’ve dropped that search. Your cart is unchanged.",["खोज रोक दी गई है। कार्ट में कोई बदलाव नहीं हुआ।","Search rok di hai. Cart nahi badla."]],
+  ["What’s your limit in rupees? Try ₹300, or say cancel to start over.",["बजट बताइए, जैसे ₹300। रोकने के लिए ‘नहीं’ कहें।","Budget bataiye, jaise ₹300. Rokne ke liye ‘nahi’ kahein."]],
+  ["Please enter a valid budget, like ₹300.",["सही रकम लिखें, जैसे ₹300।","Sahi amount likhein, jaise ₹300."]],
+  ["Timed out. Check your order before trying again.",["समय समाप्त हुआ। दोबारा कोशिश से पहले ऑर्डर जाँचें।","Time out hua. Dobara koshish se pehle order check karein."]],
+  ["No order placed. Please review a fresh preview.",["ऑर्डर नहीं किया गया। नया बिल जाँचें।","Order nahi kiya gaya. Naya bill dekhein."]],
+  ["Your cart changed. Please review it again.",["कार्ट बदल गया है। दोबारा जाँचें।","Cart badal gaya. Dobara check karein."]],
+  ["yes",["हाँ","Haan"]],["no",["नहीं","Nahi"]],
+  ["What quantity would you like, from 1 to 99?",["कितनी प्लेट चाहिए? 1 से 99 के बीच बताइए।","Kitni plates chahiye? 1 se 99 tak bataiye."]],
+  ["Order status unknown. Check orders before trying again.",["ऑर्डर की स्थिति पता नहीं चली। दोबारा कोशिश से पहले ऑर्डर जाँचें।","Order ka status pata nahi chala. Pehle orders check karein."]],
+  ["Order rejected. Please request a new preview.",["ऑर्डर स्वीकार नहीं हुआ। नया बिल माँगें।","Order accept nahi hua. Naya bill maangein."]],
+  ["The restaurant accepted your order.",["रेस्तराँ ने ऑर्डर स्वीकार कर लिया है।","Restaurant ne order accept kar liya hai."]],
+  ["Your food is being prepared.",["आपका खाना बन रहा है।","Aapka khana ban raha hai."]],
+  ["Your order is out for delivery.",["ऑर्डर डिलीवरी के लिए निकल चुका है।","Order delivery ke liye nikal gaya hai."]],
+  ["Order delivered.",["ऑर्डर पहुँच गया है।","Order pahunch gaya hai."]],
+  ["There is no order to manage in this chat.",["इस चैट में कोई ऑर्डर नहीं है।","Is chat mein koi order nahi hai."]],
+  ["Something spicy",["कुछ तीखा","Kuch teekha"]],
+  ["Something light",["कुछ हल्का","Kuch halka"]],
+  ["Dessert",["कुछ मीठा","Kuch meetha"]],
+  ["You’re welcome!",["आपका स्वागत है!","Khushi hui!"]],
+  ["Which dish would you like to add?",["कौन सी डिश कार्ट में डालें?","Kaunsi dish cart mein daalein?"]],
+  ["Which listed dish would you like to add?",["कृपया डिश का नंबर बताइए।","Dish ka number bataiye."]],
+  ["Dish added.",["डिश कार्ट में डाल दी गई है।","Dish cart mein daal di hai."]],
+  ["What would you like to change?",["क्या बदलना चाहेंगे?","Kya badalna chahenge?"]],
+  ["Show alternatives",["दूसरे विकल्प दिखाएँ","Aur options dikhao"]],
+  ["No thanks",["नहीं, धन्यवाद","Nahi, shukriya"]],
+  ["No, decline",["नहीं, ऑर्डर न करें","Nahi, order mat karein"]],
+  ["No order placed.",["ऑर्डर नहीं किया गया।","Order nahi kiya gaya."]],
+  ["Order placed.",["ऑर्डर हो गया।","Order ho gaya."]],
+  ["Cart unchanged. What else would you like?",["कार्ट में कोई बदलाव नहीं हुआ। और क्या चाहिए?","Cart nahi badla. Aur kya chahiye?"]],
+  ["No changes made to your cart.",["कार्ट में कोई बदलाव नहीं हुआ।","Cart mein koi badlav nahi hua."]],
+  ["What dish or cuisine are you in the mood for?",["आज क्या खाने का मन है?","Aaj kya khane ka mann hai?"]],
+  ["What’s your spending limit in rupees?",["आपका बजट कितने रुपये है?","Aapka budget kitne rupaye hai?"]],
+  ["Please check the amount. Try under ₹299.50.",["रकम जाँचें। जैसे ₹300 से कम।","Amount check karein. Jaise ₹300 se kam."]],
+  ["Checkout unavailable. Please check your cart and limits.",["कार्ट और अपनी सीमाएँ जाँचें। अभी ऑर्डर नहीं कर सकते।","Cart aur limits check karein. Abhi checkout nahi ho sakta."]],
+  ["Could not verify the result. Check your cart and order status before retrying.",["नतीजा जाँच नहीं पाए। दोबारा कोशिश से पहले कार्ट और ऑर्डर की स्थिति देखें।","Result verify nahi hua. Dobara koshish se pehle cart aur order status dekhein."]],
+  ["Search is currently unavailable.",["अभी खोज उपलब्ध नहीं है।","Abhi search available nahi hai."]],
+  ["Yes, cancel order",["हाँ, ऑर्डर रद्द करें","Haan, order cancel karein"]],
+  ["Keep order",["ऑर्डर रखें","Order rakhein"]],
+  ["Order cancelled.",["ऑर्डर रद्द हो गया।","Order cancel ho gaya."]],
+  ["I did not send a cancellation request.",["रद्द करने का अनुरोध नहीं भेजा गया।","Cancel request nahi bheji gayi."]]
+]);
+function translated(s) {
+  if(language==="en") return s;
+  const local=(hi,mix)=>tr(s,hi,mix);
+  if(phrases.has(s)) return local(...phrases.get(s));
+  if(s.startsWith("Namaste!")||s.startsWith("Hi!")) {
+    if(turn) return local("नमस्ते! पिछली बातचीत जारी रख सकते हैं।","Namaste! Jahan ruke the, wahin se aage badhein?");
+    if(budgetFor) return translated("What’s your spending limit in rupees?");
+    return local("नमस्ते! आज आपका क्या खाने का मन है?","Namaste! Aaj kya khane ka mann hai?");
+  }
+  if(s.startsWith("Kya khana")||s.startsWith("What sounds good")||s.startsWith("Let’s start"))
+    return local("कुछ तीखा, हल्का या मीठा खाना चाहेंगे?","Kuch teekha, halka ya meetha khana chahenge?");
+  if(s.startsWith("I’m ready")) return local("मैं मदद के लिए तैयार हूँ। क्या चाहिए?","Main madad ke liye taiyaar hoon. Kya chahiye?");
+  if(s.startsWith("I can find food")) return local("मैं खाना खोजने, कार्ट बदलने और ऑर्डर की स्थिति देखने में मदद कर सकता हूँ।","Main food search, cart aur order tracking mein madad kar sakta hoon.");
+  const amount=s.match(/₹[\d,]+(?:\.\d+)?/)?.[0];
+  let m=s.match(/^Total ₹[\d.]+, ETA (\d+) min\. Place this order/);
+  if(m&&amount) return local(`कुल ${amount}। समय लगभग ${m[1]} मिनट। ऑर्डर करें? हाँ या नहीं कहें।`,`Total ${amount}. Lagbhag ${m[1]} min. Order karein? Haan ya nahi?`);
+  if(amount&&s.endsWith("Confirm again with a new yes?")) {
+    const threshold=s.includes("₹2,000")?"₹2,000":local("आपके बजट","aapke budget");
+    return local(`${amount} की राशि ${threshold} से ज़्यादा है। पक्का करने के लिए फिर से हाँ कहें।`,`${amount} ka bill ${threshold} se zyada hai. Confirm karne ke liye dobara haan kahein.`);
+  }
+  if(s.startsWith("Your cart")&&s.includes("exceeds your spending limit")) {
+    const hint=s.includes("Make it one")?local(" ‘एक कर दो’ कहें।"," ‘Ek kar do’ boliye."):"";
+    return local(`बिल ${amount||""} आपके बजट से ज़्यादा है।`,`Bill ${amount||""} aapke budget se zyada hai.`)+hint;
+  }
+  m=s.match(/^Quantity updated to (\d+)\.$/);
+  if(m) return local(`मात्रा अब ${m[1]} है।`,`Quantity ab ${m[1]} hai.`);
+  m=s.match(/^The quantity is already (\d+)\.$/);
+  if(m) return local(`मात्रा पहले से ${m[1]} है।`,`Quantity pehle se ${m[1]} hai.`);
+  if(s.startsWith("I couldn't find")&&s.endsWith("?"))
+    return local("आपकी शर्तों पर यह नहीं मिला। क्या इन्हीं शर्तों पर दूसरे विकल्प दिखाऊँ?","Aapki sharton par yeh nahi mila. Unhi sharton par aur options dikhaun?");
+  if(s.startsWith("No matches within")) return local("इन शर्तों पर कुछ नहीं मिला। और क्या खोजें?","In sharton par kuch nahi mila. Aur kya dhoondhein?");
+  if(s.startsWith("Here are alternatives.")||s.includes(" Selecting one option adds ")) {
+    const units=s.match(/adds (\d+) portions/);
+    return translated("Which dish would you like to add?")+(units?local(` चुनने पर ${units[1]} प्लेट जुड़ेंगी। दाम प्रति प्लेट है।`,` ${units[1]} plates judengi. Price per plate hai.`):"");
+  }
+  m=s.match(/^Cancel your latest order ending in (\w+)\?/);
+  if(m) return local(`क्या ${m[1]} पर समाप्त होने वाला ऑर्डर रद्द करें? हाँ या नहीं?`,`Kya ${m[1]} wala order cancel karein? Haan ya nahi?`);
+  return s; // Preserve unfamiliar server details verbatim.
+}
+function chatCommand(text) {
+  const key=text.toLowerCase().replace(/\s+/g," ").replace(/[.!।]+$/,"");
+  const commands=new Map([
+    ["पहला","first"],["पहला वाला","first"],["पहला वाला डाल दो","first"],
+    ["pehla wala","first"],["pehla wala add karo","first"],["पहला वाला जोड़ दो","first"],
+    ["दूसरा","second"],["दूसरा वाला","second"],["dusra wala","second"],
+    ["तीसरा","third"],["teesra wala","third"],["बिल दिखाओ","checkout"],
+    ["बिल दिखाइए","checkout"],["ऑर्डर कहाँ है","track order"],
+    ["ऑर्डर रद्द करो","cancel order"]
+  ]);
+  const qty=key.match(/^(एक|दो|तीन|चार|पाँच|पांच|[1-9]\d?) कर दो$/);
+  if(qty) return "make it "+({एक:1,दो:2,तीन:3,चार:4,पाँच:5,पांच:5}[qty[1]]||qty[1]);
+  return commands.get(key)??text; // Never infer approval from a longer sentence.
+}
+const say=(text,cls="")=>add($("log"),"div",cls==="mine"?text:translated(text),"bubble "+cls);
 function refresh() {
   usual.hidden=!member;
   usual.disabled=busy;
@@ -68,8 +175,9 @@ function refresh() {
   $("checkout").disabled=busy||(!ready && !!turn)||!count||!!cart.blocked_reason;
   for(const id of ["text","reset","account","location","prefs","edit","cap","send"]) $(id).disabled=busy;
 }
-let budgetFor="";
+let budgetFor="", fresh=true;
 function reset() {
+  fresh=true;
   budgetFor="";
   stopTracking();
   turn="";
@@ -103,8 +211,8 @@ function problem(e) {
     "503":"Search is currently unavailable."})[e.message]||"Could not verify the result. Check your cart and order status before retrying.";
 }
 function button(label,value) {
-  const b=add($("log"),"button",label,"action");
-  b.onclick=()=>send(value);
+  const b=add($("log"),"button",translated(label),"action");
+  b.onclick=()=>send(value,true);
 }
 const stages=[
   ["PLACED","Order placed"],["ACCEPTED","Restaurant accepted"],
@@ -186,9 +294,9 @@ function reply(r) {
         lines.push(item.quantity+" × "+item.name+" · "+money(item.line_paise));
       }
     }
-    lines.push("Fees "+money(q.totals.fees_paise),"Total "+money(q.totals.total_paise)+" · "+q.eta_minutes+" min");
+    lines.push(tr("Fees ","शुल्क ","Fees ")+money(q.totals.fees_paise),tr("Total ","कुल ","Total ")+money(q.totals.total_paise)+" · "+q.eta_minutes+tr(" min"," मिनट"," min"));
     say(lines.join("\n"));
-    button("Yes, confirm "+money(q.totals.total_paise),"yes");
+    button(tr("Yes, confirm ","हाँ, पुष्टि करें ","Haan, confirm ")+money(q.totals.total_paise),"yes");
     button("No, decline","no");
   } else if(r.message.startsWith("Cancel your latest order")) {
     button("Yes, cancel order","yes"); button("Keep order","no");
@@ -240,7 +348,7 @@ async function stream(res,trace) {
 function search(text) {
   const filters={}, limits={};
   const prices = /\b(?:under|below|less\s+than)\s*(₹|rs\.?|inr)?\s*([+-]?[\d.,]+)/gi;
-  const normalized=text.replace(
+  const normalized=text.replace(/(\d[\d,.]*)\s*(?:रुपये|रुपए|rupaye)?\s*(?:से कम|के अंदर|तक|ke andar|tak)(?=\s|$|[.,!?।])/gi,"$1 se kam").replace(
     /(?:₹|rs\.?|inr)?\s*([+-]?[\d.,]+)\s*(?:rupaye|rupees)?\s*se kam\b/gi,
     " under ₹$1"
   );
@@ -259,7 +367,7 @@ function search(text) {
   const eta = text.match(/\b(\d+)\s*(?:mins?|minutes?)\b/i);
   if(limit) limits.max_total_paise=Math.min(limit,limits.max_total_paise??limit);
   if(eta) filters.max_eta_minutes=limits.max_eta_minutes=Number(eta[1]);
-  return {chat,action:"search",text,filters,limits};
+  return {chat,action:"search",text,filters,limits,language,fresh};
 }
 function opening(text) {
   const words=text.toLowerCase().replace(/\s+/g," ").replace(/[\s!.,?।👋]+$/u,"");
@@ -273,12 +381,21 @@ function opening(text) {
   }
   if(/^(thanks|thank you|thank you so much|shukriya|dhanyavaad|धन्यवाद)$/.test(words))
     return {message:"You’re welcome!"};
-  if(/^(help|what can you do|how does this work|how are you|kaise ho)$/.test(words))
+  if(/^(?:कैसे हो|how are you|kaise ho|kya haal hai)$/.test(words))
+    return {message:turn?"I’m ready to help. We can continue where we left off.":
+      budgetFor?"I’m ready to help. What’s your budget in rupees?":
+      "I’m ready to help you find a meal. What are you craving?"};
+  if(/^(मदद|help|what can you do|how does this work)$/.test(words))
     return {message:"I can find food, edit your cart and track simulated orders. Try “spicy veg under ₹300”."};
   // Leave real selections, quantity changes and confirmations to the server.
   if(turn) return {query:text};
+  if(/^(?:मुझे )?(?:कुछ )?(?:तीखा|हल्का|मीठा)(?: खाना है)?$/.test(words) ||
+      /^(?:mujhe )?(?:kuch )?(?:teekha|halka|meetha)(?: khana hai)?$/.test(words)) {
+    budgetFor=words;
+    return {message:"What’s your spending limit in rupees?",choices:["₹150","₹250","₹300"]};
+  }
   if(budgetFor) {
-    if(/^(cancel|stop|no|nahi|never mind|nevermind)$/.test(words)) {
+    if(/^(cancel|stop|no|nahi|नहीं|रद्द|never mind|nevermind)$/.test(words)) {
       budgetFor="";
       document.querySelectorAll(".suggestion").forEach(b=>b.disabled=true);
       return {message:"Okay, I’ve dropped that search. Your cart is unchanged."};
@@ -287,17 +404,23 @@ function opening(text) {
       budgetFor="";
       return {query:text};
     }
-    const match=words.match(/^(?:(?:around|under|below|max|up to|about|lagbhag) )?(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)(?: ?(?:rupees|rupaye|rs|se kam))?$/);
+    const match=words.match(/^(?:(?:around|under|below|max|up to|about|lagbhag) )?(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)(?: ?(?:rupees|rupaye|rs|se kam|ke andar|तक|रुपये|से कम|के अंदर))?$/);
     if(!match) return {message:"What’s your limit in rupees? Try ₹300, or say cancel to start over."};
     const query=budgetFor+" under ₹"+match[1];
     if(search(query)===null) return {message:"Please enter a valid budget, like ₹300."};
     budgetFor="";
     return {query};
   }
-  if(/^(?:i don['’]?t know,? |not sure,? )?(?:suggest something|surprise me|recommend something|i['’]?m hungry|anything|something|kuch suggest karo|bhook lagi hai|kuch bhi)$/.test(words))
+  // Only standalone requests qualify. Pass dishes, allergies and active turns through.
+  if(/^(?:(?:mujhe|mujko|mujhko) )?(?:bahut |bohot )?(?:bhookh?|bhukh?) lagi (?:hai|h|he)$/.test(words) ||
+      /^(?:मुझे )?(?:बहुत )?भूख लगी है$/.test(words) ||
+      /^(?:kuch (?:accha|achha|khaane ko|khane ko) (?:batao|suggest karo)|kya khaun)$/.test(words))
+    return {message:"Kya khana pasand karenge? Pick a flavour or tell me your budget.",
+      choices:["Something spicy","Something light","Dessert"]};
+  if(/^(?:i don['’]?t know,? |not sure,? )?(?:suggest something|surprise me|recommend something|i am hungry|i['’]?m hungry|anything|something|kuch suggest karo|kuch bhi)$/.test(words))
     return {message:"What sounds good right now — something spicy, something light or a dessert?",
       choices:["Something spicy","Something light","Dessert"]};
-  if(/^(?:i don['’]?t know|not sure|pata nahi)$/.test(words))
+  if(/^(?:i don['’]?t know|not sure)$/.test(words))
     return {message:"Let’s start with a flavour. What sounds good?",choices:["Something spicy","Something light","Dessert"]};
   if(/^(?:i['’]?m on a budget|on a budget|budget mein kuch|something cheap)$/.test(words) ||
       /(?:on a budget|budget friendly|budget-friendly|budget mein|saste mein)$/.test(words) &&
@@ -315,16 +438,19 @@ function localReply(text,result) {
   if(result.choices) {
     document.querySelectorAll(".suggestion").forEach(b=>b.disabled=true);
     for(const label of result.choices) {
-      const choice=add($("log"),"button",label,"action suggestion");
-      choice.onclick=()=>send(label);
+      const choice=add($("log"),"button",translated(label),"action suggestion");
+      choice.onclick=()=>send(label,true);
     }
   }
   $("log").scrollTop=$("log").scrollHeight;
 }
-async function send(value) {
+async function send(value,internal=false) {
   const text=value.trim();
   if(!text||busy) return;
-  const result=opening(text);
+  if(!internal) detectLanguage(text);
+  const digits=text.replace(/[०-९]/g,d=>String(d.charCodeAt(0)-2406));
+  const command=turn?chatCommand(digits):digits;
+  const result=opening(command);
   if(result.message) {
     localReply(text,result);
     return;
@@ -340,7 +466,7 @@ async function send(value) {
   welcome.remove();
   document.querySelectorAll(".action").forEach(b=>b.disabled=true);
   $("text").value="";
-  say(text,"mine");
+  say(internal?translated(text):text,"mine");
   const trace=add($("log"),"details");
   trace.open=true;
   add(trace,"summary","Working…");
@@ -349,11 +475,12 @@ async function send(value) {
   try {
     if(!token) token=(await api("eval/token",profile)).token;
     let body;
-    if (turn) body={chat,action:"reply",text,turn};
-    else if (text.toLowerCase()==="checkout" && cart && Object.keys(cart.quantities).length) {
+    if (turn) body={chat,action:"reply",text:command,turn};
+    else if (chatCommand(command).toLowerCase()==="checkout" && cart && Object.keys(cart.quantities).length) {
       body={chat,action:"resume",text:"checkout",limits:limit?{max_total_paise:limit}:{}};
     } else body=search(query);
     await stream(await api("genie/chat",body),trace);
+    fresh=false;
   } catch(e) {
     trace.firstChild.textContent="Request interrupted";
     say(problem(e));

@@ -1,0 +1,113 @@
+"""Exercise the web planner with synthetic provider responses and no network."""
+import json
+import unittest
+from unittest.mock import AsyncMock, Mock
+
+import httpx
+
+from backend.commerce.preview import CheckoutLimits
+from backend.commerce.search import SearchFilters
+from backend.genie.planner import MODEL, Dialogue, PlanningError, parse_question
+from backend.genie.shopping import Shopping
+
+
+def call(name, **args):
+    return {"type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+
+
+def packet(*calls):
+    return {"model": MODEL, "choices": [{"finish_reason": "tool_calls",
+            "message": {"tool_calls": list(calls)}}]}
+
+
+class DialogueTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.requests = []
+        self.dialogue = Dialogue(language="mix")
+        self.client = AsyncMock()
+        self.flow = Shopping(self.client, session_key=b"test", chat="private")
+
+    async def ask(self, text, filters, *calls):
+        def provider(req):
+            self.requests.append(json.loads(req.content))
+            return httpx.Response(200, json=packet(*calls))
+
+        return await self.flow.find(
+            text, filters, api_key="offline", transport=httpx.MockTransport(provider),
+            dialogue=self.dialogue,
+        )
+
+    async def test_mood_then_budget_then_catalogue(self):
+        question = "Aaj kuch halka try karein?"
+        first = await self.ask("Mood kharab hai, bina moongfali", SearchFilters(),
+                               call("ask_preference", topic="taste", question=question.strip()))
+        self.assertEqual(first.message, question.strip())
+        self.assertTrue(first.needs_search)
+        second = await self.ask("Budget bhi kam hai", SearchFilters(),
+                                call("ask_preference", topic="budget", question="Kitna budget hai?"))
+        self.assertTrue(second.needs_search)
+        self.client.call_tool.assert_not_awaited()
+        text, filters, limits = self.dialogue.prepare(
+            "₹200", SearchFilters(), CheckoutLimits(), CheckoutLimits()
+        )
+        self.assertEqual(limits.max_total_paise, 20000)
+        page = {"items": [], "total": 0, "offset": 0, "limit": 100}
+        self.client.call_tool.return_value = Mock(structured_content=page,
+                                                 model_dump=Mock(return_value={}))
+        last = await self.ask(text, filters, call("search_restaurants", max_unit_paise=20000))
+        self.assertFalse(last.options)
+        self.assertIsNone(last.quote)
+        self.client.call_tool.assert_awaited_once_with(
+            "search_restaurants", {"limit": 100, "avoid": ["peanut"], "max_unit_paise": 20000}
+        )
+        self.assertEqual(len(self.requests), 3)
+        messages = self.requests[-1]["messages"]
+        self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant",
+                                                        "user", "assistant", "user"])
+        self.assertNotIn("private", str(messages))
+        self.assertIn("Roman Hinglish", messages[0]["content"])
+
+    async def test_mixed_or_mutating_calls_cannot_execute(self):
+        reply = await self.ask("Help", SearchFilters(),
+                               call("ask_preference", topic="meal", question="What sounds good?"),
+                               call("place_order", confirmed=True))
+        self.assertTrue(reply.needs_search)
+        self.assertFalse(self.dialogue.history)
+        self.client.call_tool.assert_not_awaited()
+
+    def test_invalid_questions(self):
+        for q in ("What is your password?", "Can I confirm?", "Try ₹120?", "A? B?",
+                  "https://example.org?", "Should I ask for your OTP?", "No question"):
+            with self.subTest(q=q), self.assertRaises(PlanningError):
+                parse_question(json.dumps(packet(call("ask_preference", topic="meal",
+                                                       question=q))).encode())
+
+    def test_history_is_bounded_and_limits_do_not_increase(self):
+        for i in range(5):
+            self.dialogue.remember(str(i), "Budget?", "budget",
+                                   SearchFilters(max_unit_paise=15000, max_eta_minutes=25))
+        self.assertEqual(len(self.dialogue.history), 3)
+        self.assertFalse(Dialogue().history)
+        _, filters, limits = self.dialogue.prepare(
+            "300", SearchFilters(max_eta_minutes=45), CheckoutLimits(max_total_paise=40000),
+            CheckoutLimits(max_total_paise=14999, max_eta_minutes=25)
+        )
+        self.assertEqual(filters.max_unit_paise, 15000)
+        self.assertEqual(filters.max_eta_minutes, 25)
+        self.assertEqual(limits.max_total_paise, 14999)
+        self.assertEqual(limits.max_eta_minutes, 25)
+
+    async def test_paneer_preference_does_not_ban_all_dairy(self):
+        from backend.genie.selection import MenuFilters, _menu
+
+        filters = MenuFilters()
+        filters._skip_paneer = True
+        page = {"items": [{"restaurant_id": "R001", "name": name}
+                          for name in ("Paneer Tikka", "पनीर मसाला", "Lassi")]}
+        self.client.call_tool.return_value = Mock(structured_content=page,
+                                                 model_dump=Mock(return_value={}))
+        rows = await _menu(self.client, "R001", filters.model_copy(deep=True))
+        self.assertEqual([r["name"] for r in rows], ["Lassi"])
+        self.client.call_tool.assert_awaited_once_with(
+            "get_menu", {"restaurant_id": "R001", "limit": 100}
+        )

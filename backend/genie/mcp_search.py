@@ -17,6 +17,31 @@ _FOODS = {
 _TERM = r"\b(?:" + "|".join(_FOODS) + r")s?\b"
 
 
+# Match explicit Hindi / Hinglish exclusions without treating a dish name as a ban.
+_LOCAL_FOODS = {
+    "peanut": r"मू[ँं]?गफली|मूँगफली|mungfali|moongfali|peanuts?",
+    "dairy": r"दूध|डेयरी|doodh|dudh|milk|dairy",
+    "egg": r"अंडा|अंडे|anda|ande|eggs?",
+    "soy": r"सोया|soya?",
+    "gluten": r"ग्लूटेन|gluten",
+    "shellfish": r"शेलफिश|shellfish",
+    "tree_nut": r"ट्री नट्स|tree nuts?",
+}
+
+
+def local_exclusions(words: str) -> set[str]:
+    result = set()
+    for name, term in _LOCAL_FOODS.items():
+        food = rf"(?:{term})"
+        if re.search(
+            rf"(?:^|[ ,])(?:(?:बिना|bina) {food}|{food} "
+            rf"(?:के बिना|मत डालो|नहीं|से एलर्जी|फ्री|ke bina|mat dalo|nahi|se allergy|free))"
+            r"(?=$|[ ,.!?।])", words
+        ):
+            result.add(name)
+    return result
+
+
 def explicit_exclusions(text: str) -> set[str]:
     """Supplement planner filters for common explicit exclusions in this search."""
     words = " ".join(re.sub(r"[-_]", " ", text.casefold()).split())
@@ -26,7 +51,7 @@ def explicit_exclusions(text: str) -> set[str]:
         words,
     )
     lists.extend(re.findall("(" + _TERM + r") free\b", words))
-    return {
+    return local_exclusions(words) | {
         key
         for group in lists
         for term in re.findall(_TERM, group)
@@ -35,12 +60,14 @@ def explicit_exclusions(text: str) -> set[str]:
 
 
 async def search(
-    client, text: str, required: SearchFilters, *, api_key: str, transport=None
+    client, text: str, required: SearchFilters, *, api_key: str, transport=None, dialogue=None
 ) -> tuple[SearchProposal, dict]:
     """Only search is permitted. Leave saved profile enforcement to commerce."""
-    proposal = await plan_search(text, required, api_key=api_key, transport=transport)
+    proposal = await plan_search(text, required, api_key=api_key, transport=transport, dialogue=dialogue)
     arguments = checked_search("search_restaurants", proposal.arguments, required)
     avoid = explicit_exclusions(text)
+    if dialogue:
+        avoid.update(dialogue.exclusions)
     if avoid:
         arguments["avoid"] = sorted(avoid.union(arguments.get("avoid", [])))
         proposal = replace(proposal, arguments=arguments)

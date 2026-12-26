@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, field
 
+from pydantic import PrivateAttr
+
 from backend.commerce.search import SearchFilters
 
 CHOICES = (
@@ -32,12 +34,21 @@ async def _read(client, tool, args):
     return result.structured_content
 
 
+class MenuFilters(SearchFilters):
+    """Local name preferences are never sent as extra MCP arguments."""
+    _skip_paneer: bool = PrivateAttr(default=False)
+
+
 async def _menu(client, restaurant, filters):
     args = filters.model_dump(exclude_none=True, exclude_unset=True)
     page = await _read(
         client, "get_menu", {**args, "restaurant_id": restaurant, "limit": 100}
     )
-    return [row for row in page["items"] if row["restaurant_id"] == restaurant]
+    rows = [row for row in page["items"] if row["restaurant_id"] == restaurant]
+    if isinstance(filters, MenuFilters) and filters._skip_paneer:
+        rows = [row for row in rows if "paneer" not in row["name"].casefold()
+                and "पनीर" not in row["name"]]
+    return rows
 
 
 async def shortlist(

@@ -10,9 +10,10 @@ from backend.commerce.preview import CheckoutLimits, CheckoutQuote
 from backend.commerce.search import SearchFilters
 from backend.genie.approval import NO, YES, Decision
 from backend.genie.conversation import Conversation
-from backend.genie.mcp_search import search
+from backend.genie.mcp_search import explicit_exclusions, search
+from backend.genie.planner import Clarification, PlanningError
 from backend.genie.quantity import edit_quantity, quantity, requested_units
-from backend.genie.selection import _read, select_dish, shortlist
+from backend.genie.selection import MenuFilters, _read, select_dish, shortlist
 from backend.genie.swap import choose_swap, swap_prompt
 from backend.genie.swap_planner import suggest_swap
 
@@ -72,7 +73,7 @@ class Shopping:
     def _context(self):
         return {"session_key": self._session, "chat": self._chat, "turn": self._turn}
 
-    async def find(self, text, required, *, api_key, transport=None):
+    async def find(self, text, required, *, api_key, transport=None, dialogue=None):
         """Offer dishes from the first matched restaurant. Never add automatically."""
         async with self._lock:
             self._reset()
@@ -101,11 +102,39 @@ class Shopping:
                     "Please specify one dish and quantity, for example “order 2 dosas” or “dosa under ₹100”.",
                     needs_search=True,
                 )
-            proposal, page = await search(
-                self._client, text, required, api_key=api_key, transport=transport
-            )
-            self._units = units
+            if dialogue and re.search(
+                r"(?:^|[ ,])(?:(?:without|no|bina|बिना|avoid) (?:paneer|पनीर)|"
+                r"(?:paneer|पनीर) (?:nahi|nahin|नहीं|मत|mat|ke bina|के बिना))(?=$|[ ,.!?।])",
+                words,
+            ):
+                dialogue.skip_paneer = True
+            try:
+                proposal, page = await search(
+                    self._client, text, required, api_key=api_key, transport=transport,
+                    dialogue=dialogue,
+                )
+            except Clarification as step:
+                if dialogue is None:
+                    raise
+                dialogue.exclusions.update(explicit_exclusions(text))
+                if units > 1:
+                    dialogue.units = units
+                dialogue.remember(text, step.question, step.topic, required)
+                return Reply(self._turn, step.question, needs_search=True)
+            except PlanningError:
+                if dialogue is None:
+                    raise
+                message = {
+                    "hi": "अभी खोज पूरी नहीं हुई। डिश और बजट बताकर फिर कोशिश करें।",
+                    "mix": "Abhi search nahi ho paayi. Dish aur budget batakar phir try karein.",
+                    "en": "I couldn’t complete the search. Please try again with a dish and budget.",
+                }[dialogue.language]
+                return Reply(self._turn, message, needs_search=True)
+            self._units = dialogue.units if dialogue and units == 1 else units
             filters = SearchFilters.model_validate(proposal.arguments)
+            if dialogue and dialogue.skip_paneer:
+                filters = MenuFilters.model_validate(proposal.arguments)
+                filters._skip_paneer = True
             items = page["items"]
             target = re.search(
                 r"\bfrom\s+([\w &'’.-]+?)(?=,|[?!]|$)", text, re.IGNORECASE

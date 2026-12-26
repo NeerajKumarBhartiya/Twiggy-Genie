@@ -21,6 +21,7 @@ from backend.commerce.gateway import app, commerce, valid_session
 from backend.commerce.preview import CheckoutLimits
 from backend.commerce.search import SearchFilters
 from backend.commerce.tracking_store import recent_choices
+from backend.genie.planner import Dialogue
 from backend.genie.selection import _read
 from backend.genie.shopping import Shopping
 from backend.genie.tool_stream import TracedClient, order_events, stream_turn
@@ -31,6 +32,8 @@ __all__ = ["app"]
 class Message(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     chat: UUID
+    language: Literal["en", "hi", "mix"] | None = None
+    fresh: bool = False
     action: Literal["search", "reply", "resume"]
     text: str = Field(min_length=1, max_length=500, strict=True)
     turn: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{20,64}$")
@@ -63,6 +66,7 @@ class _Chat:
     touched: float
     limits: CheckoutLimits
     busy: bool = False
+    dialogue: Dialogue | None = None
 
 
 _chats: dict[tuple[bytes, str], _Chat] = {}
@@ -101,14 +105,18 @@ async def _run(state, body, key, token, port):
             marker = _current.set(client)
             try:
                 secret = os.environ.get("GROQ_API_KEY", "")
+                if body.action != "search" or body.fresh or not body.language:
+                    state.dialogue = None
                 if body.action == "resume":
                     state.limits = body.limits
                     return await state.shopping.resume_checkout(body.limits)
                 if body.action == "search":
+                    previous = state.limits
                     state.limits = body.limits
                     if body.text.casefold().rstrip(".!?") in {
                         "my usual", "show my usual", "mera usual", "wahi phir se"
                     }:
+                        state.dialogue = None
                         choices = await run_in_threadpool(recent_choices, token)
                         filters = body.filters
                         cap = body.limits.max_total_paise
@@ -117,9 +125,20 @@ async def _run(state, body, key, token, port):
                         ):
                             filters = filters.model_copy(update={"max_unit_paise": cap})
                         return await state.shopping.usual(choices, filters)
-                    return await state.shopping.find(
-                        body.text, body.filters, api_key=secret
+                    if not body.language:
+                        return await state.shopping.find(body.text, body.filters, api_key=secret)
+                    dialogue = state.dialogue or Dialogue()
+                    dialogue.language = body.language
+                    text, filters, state.limits = dialogue.prepare(
+                        body.text, body.filters, body.limits, previous
                     )
+                    state.dialogue = dialogue
+                    result = await state.shopping.find(
+                        text, filters, api_key=secret, dialogue=dialogue
+                    )
+                    if not result.needs_search:
+                        state.dialogue = None
+                    return result
                 return await state.shopping.follow(
                     body.text,
                     turn=body.turn,

@@ -1,0 +1,104 @@
+"""Offline UI regression. Run from repo root with Playwright and Chromium."""
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import Error, expect, sync_playwright
+
+ASSETS = {
+    "/": ("index.html", "text/html"),
+    "/ui/app.js": ("app.js", "text/javascript"),
+    "/ui/style.css": ("style.css", "text/css"),
+    "/ui/bowl.svg": ("bowl.svg", "image/svg+xml"),
+}
+
+
+def check(browser, width, height):
+    context = browser.new_context(viewport={"width": width, "height": height},
+                                  service_workers="block")
+    calls, errors = [], []
+
+    def respond(route):
+        req = route.request
+        url = urlsplit(req.url)
+        path = url.path
+        if url.netloc != "localhost":
+            errors.append("Unexpected external request")
+            return route.abort()
+        if path in ASSETS:
+            name, mime = ASSETS[path]
+            return route.fulfill(path=Path("frontend") / name, content_type=mime)
+        calls.append(path)
+        if path == "/api/eval/token":
+            return route.fulfill(json={"token": "offline"})
+        if path == "/api/cart":
+            return route.fulfill(json={"quantities": {}})
+        if path == "/api/genie/chat":
+            data = req.post_data_json
+            if data.get("language") != "en" or data.get("fresh") is not True:
+                errors.append("Expected fresh English search after language switch")
+            if data.get("text") != "Dosa under ₹300 without peanuts":
+                errors.append("Unexpected chat request")
+            if data.get("limits", {}).get("max_total_paise") != 29999:
+                errors.append("Budget changed")
+            reply = {"message": "Offline reply received", "needs_search": True}
+            return route.fulfill(content_type="text/event-stream",
+                                 body="event: reply\ndata: " + json.dumps(reply) + "\n\n")
+        errors.append("Unexpected request " + path)
+        return route.abort()
+
+    context.route("**/*", respond)
+    page = context.new_page()
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.set_default_timeout(5000)
+    page.goto("http://localhost/")
+    box = page.get_by_role("textbox", name="Message Genie")
+    send = page.get_by_role("button", name="Send message")
+    for text, expected in [
+        ("Hi", "Hi! What are you craving today?"),
+        ("I am hungry", "What sounds good right now"),
+        ("Mujhe bhook lagi hai", "Kuch teekha, halka ya meetha"),
+        ("नमस्ते", "नमस्ते! आज आपका क्या खाने का मन है?"),
+        ("मुझे भूख लगी है", "कुछ तीखा, हल्का या मीठा खाना चाहेंगे?"),
+        ("Hello", "Hi! What are you craving today?"),
+    ]:
+        box.fill(text)
+        send.click()
+        expect(page.get_by_role("log")).to_contain_text(expected)
+    if calls:
+        raise AssertionError("Local messages triggered API calls")
+    box.fill("Dosa under ₹300 without peanuts")
+    send.click()
+    expect(page.get_by_role("log")).to_contain_text("Offline reply received")
+    expect(send).to_be_enabled()
+    if calls != ["/api/eval/token", "/api/genie/chat", "/api/cart"]:
+        raise AssertionError(calls)
+    if width <= 950:
+        page.get_by_role("button", name="Show cart").click()
+        expect(page.get_by_text("Your cart is empty")).to_be_visible()
+        page.get_by_role("button", name="Close cart").click()
+    page.get_by_role("button", name="New search").click()
+    expect(page.locator("#welcome")).to_be_visible()
+    expect(page.locator("#usual")).to_be_hidden()
+    expect(send).to_be_in_viewport()
+    if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+        errors.append("Horizontal overflow")
+    if errors:
+        raise AssertionError(errors)
+    context.close()
+    print(f"PASS {width}x{height} chat, search, reset and layout")
+
+
+if __name__ == "__main__":
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(headless=True)
+        except Error as exc:
+            if "Executable doesn't exist" not in str(exc):
+                raise
+            browser = playwright.chromium.launch(channel="chrome", headless=True)
+        try:
+            for size in [(320, 568), (360, 640), (390, 844), (1366, 768)]:
+                check(browser, *size)
+        finally:
+            browser.close()

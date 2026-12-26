@@ -597,3 +597,16 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(explicit_exclusions("nut-free"), {"tree_nut", "peanut"})
         self.assertEqual(explicit_exclusions("no peanuts, milk or eggs"), {"peanut", "dairy", "egg"})
         self.assertEqual(explicit_exclusions("gluten free, allergic to soy"), {"gluten", "soy"})
+
+    def test_hindi_and_hinglish_exclusions(self):
+        from backend.genie.mcp_search import explicit_exclusions
+
+        for text, expected in (
+            ("मुझे मूंगफली से एलर्जी है", {"peanut"}),
+            ("बिना दूध और अंडे के बिना", {"egg", "dairy"}),
+            ("dosa bina moongfali, no soy", {"peanut", "soy"}),
+            ("peanuts mat dalo", {"peanut"}),
+            ("मुझे अंडा करी चाहिए", set()),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(explicit_exclusions(text), expected)
