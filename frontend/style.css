@@ -74,3 +74,11 @@ button {
 .delivery .action { margin: 10px 6px 0 0; background: white; padding: 8px 12px; }
 .delivery .action:first-of-type { color: #185438; border-color: #92b9a1; }
 #usual { color: var(--orange); margin-top: 10px; }
+
+.venue {display:flex; align-items:center; gap:6px; max-width:460px; margin:8px 0}
+.venue .action {margin:0; min-width:0; overflow-wrap:anywhere}
+.venue .venue-pick {flex:1; display:grid; gap:4px; text-align:left; padding:12px; border-radius:14px}
+.venue-pick span,.venue-pick small {font-weight:400; color:#554b43}
+.venue-pick:hover span,.venue-pick:hover small {color:inherit}
+.browse-actions {display:flex; gap:6px; flex-wrap:wrap; margin:10px 0}
+.browse-actions .action,.venue .venue-skip {font-size:13px; padding:8px 10px; margin:0; border-radius:18px}

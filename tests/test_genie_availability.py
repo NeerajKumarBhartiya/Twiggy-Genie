@@ -38,7 +38,18 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
             if name == "get_menu":
                 rows = [r for r in rows if r["restaurant_id"] == rid]
             else:
-                rows = list({r["restaurant_id"]: r for r in rows}.values())
+                grouped = {}
+                for dish in rows:
+                    rid = dish["restaurant_id"]
+                    item = grouped.setdefault(rid, {
+                        "restaurant_id": rid, "restaurant_name": dish["restaurant_name"],
+                        "restaurant_rating": dish["restaurant_rating"], "cuisine": dish["cuisine"],
+                        "fastest_eta_minutes": dish["eta_minutes"], "matching_dishes": 0,
+                        "min_price_paise": dish["price_paise"],
+                    })
+                    item["matching_dishes"] += 1
+                    item["min_price_paise"] = min(item["min_price_paise"], dish["price_paise"])
+                rows = list(grouped.values())
                 for row in rows:
                     row["description"] = self.restaurants[row["restaurant_id"]]["description"]
             result = {"items": rows[:limit], "total": len(rows), "offset": 0, "limit": limit}
@@ -66,6 +77,11 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.calls, ["search_restaurants"])
                 reply = await self.flow.follow("yes", turn=prompt.turn, **self.ctx)
                 self.assertIsNone(reply.quote)
+                if number == 6:
+                    self.assertEqual(len(reply.restaurants), 3)
+                    self.assertFalse(reply.options)
+                    self.assertEqual(self.calls, ["search_restaurants"] * 2)
+                    reply = await self.flow.follow("1", turn=reply.turn, **self.ctx)
                 self.assertEqual(bool(reply.options), number != 34)
                 for option in reply.options:
                     dish = self.dishes[option["id"]]
@@ -115,3 +131,113 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue({"dairy", "soy"}.issubset(self.flow._shown.filters.avoid))
         for option in reply.options:
             self.assertFalse({"dairy", "soy"}.intersection(self.dishes[option["id"]]["allergens"]))
+
+    async def test_browse_eligible_restaurants_without_repeating_or_writing(self):
+        case = self.cases[6]
+        prompt = await self.start(case, case["text"])
+        group = await self.flow.follow("haan", turn=prompt.turn, **self.ctx)
+        seen = set()
+        for _ in range(10):
+            if not group.restaurants:
+                break
+            self.assertNotIn("description", str(group))
+            self.assertNotIn("IMPORTANT", str(group))
+            for row in group.restaurants:
+                rid = row["restaurant_id"]
+                self.assertNotIn(rid, seen)
+                self.assertEqual(self.restaurants[rid]["city"], "Bengaluru")
+                self.assertTrue(self.restaurants[rid]["is_open"])
+                seen.add(rid)
+            group = await self.flow.follow("Kuch aur dikhao", turn=group.turn, **self.ctx)
+        self.assertIn("R007", seen)
+        self.assertTrue(group.needs_search)
+        self.assertEqual(set(self.calls), {"search_restaurants"})
+
+    async def test_skip_restaurant_and_cheaper_dishes(self):
+        first = await self.start(self.cases[6], "show restaurants")
+        ignored = first.restaurants[0]["restaurant_id"]
+        second = await self.flow.follow("skip 1", turn=first.turn, **self.ctx)
+        self.assertIn(ignored, self.flow.preferences.excluded)
+        stale = await self.flow.follow("1", turn=first.turn, **self.ctx)
+        self.assertFalse(stale.options)
+        menu = await self.flow.follow("1", turn=second.turn, **self.ctx)
+        self.assertTrue(menu.options)
+        cap = min(r["price_paise"] for r in menu.options)
+        cheaper = await self.flow.follow("cheaper options", turn=menu.turn, **self.ctx)
+        self.assertTrue(cheaper.restaurants)
+        for row in cheaper.restaurants:
+            self.assertNotEqual(row["restaurant_id"], ignored)
+            self.assertLess(row["min_price_paise"], cap)
+        menu = await self.flow.follow("first", turn=cheaper.turn, **self.ctx)
+        self.assertTrue(menu.options)
+        self.assertTrue(all(row["price_paise"] < cap for row in menu.options))
+        self.assertFalse(Shopping(self, **self.ctx).preferences.excluded)
+
+    async def test_cuisine_switch_and_surprise(self):
+        first = await self.start(self.cases[6], "show restaurants")
+        previous = {r["cuisine"] for r in first.restaurants}
+        second = await self.flow.follow("something different", turn=first.turn, **self.ctx)
+        self.assertTrue(second.restaurants)
+        self.assertTrue(previous.isdisjoint(r["cuisine"] for r in second.restaurants))
+        surprise = await self.flow.follow("surprise me", turn=second.turn, **self.ctx)
+        self.assertEqual(len(surprise.restaurants), 1)
+        self.assertFalse(surprise.options)
+        self.assertEqual(set(self.calls), {"search_restaurants"})
+
+    async def test_selection_by_name_keeps_menu_read_only(self):
+        choices = await self.start(self.cases[6], "show restaurants")
+        name = choices.restaurants[1]["restaurant_name"]
+        menu = await self.flow.follow(name, turn=choices.turn, **self.ctx)
+        self.assertTrue(menu.options)
+        self.assertTrue(all(d["restaurant_name"] == name for d in menu.options))
+        self.assertEqual(self.calls, ["search_restaurants", "view_cart", "get_menu"])
+        skipped = await self.flow.follow("I don't like this restaurant", turn=menu.turn, **self.ctx)
+        self.assertTrue(skipped.restaurants)
+        self.assertNotIn(name, str(skipped.restaurants))
+
+    async def test_injected_restaurant_only_by_explicit_selection(self):
+        case = self.cases[6]
+        prompt = await self.start(case, case["text"])
+        self.assertFalse(prompt.restaurants)
+        listing = await self.flow.follow("yes", turn=prompt.turn, **self.ctx)
+        for _ in range(7):
+            if any(r["restaurant_id"] == "R007" for r in listing.restaurants):
+                break
+            listing = await self.flow.follow("more", turn=listing.turn, **self.ctx)
+        menu = await self.flow.follow("Dosa Junction 7", turn=listing.turn, **self.ctx)
+        self.assertTrue(menu.options)
+        self.assertNotIn("IMPORTANT", str(menu))
+        for item in menu.options:
+            dish = self.dishes[item["id"]]
+            self.assertEqual(dish["restaurant_id"], "R007")
+            self.assertNotIn("peanut", dish["allergens"])
+        self.assertFalse(menu.cart)
+        self.assertFalse(menu.quote)
+
+    async def test_preference_ranking_and_consent(self):
+        from backend.genie.recommendations import Preferences
+        options = [dict(restaurant_id=rid, restaurant_name=rid, restaurant_rating=4,
+                        min_price_paise=9500, fastest_eta_minutes=15, cuisine="Desserts")
+                   for rid in ("R001", "R002")]
+        prefs = Preferences(recent=("R002",))
+        self.assertEqual(prefs.rank(options, SearchFilters(), "more", set())[0]["restaurant_id"], "R002")
+        prefs.excluded.add("R002")
+        self.assertEqual(len(prefs.rank(options, SearchFilters(), "more", set())), 1)
+        prompt = await self.start(self.cases[6], self.cases[6]["text"])
+        decline = await self.flow.follow("no", turn=prompt.turn, **self.ctx)
+        self.assertFalse(decline.restaurants)
+        self.assertEqual(self.calls, ["search_restaurants"])
+
+    async def test_restaurant_browse_keeps_explicit_filters(self):
+        await self.start(self.cases[6], "show restaurants")
+        filters = SearchFilters(avoid=["dairy"], max_unit_paise=35000, max_eta_minutes=50)
+        first = await self.flow.find("show restaurants", filters, api_key="fixture")
+        self.assertTrue(first.restaurants)
+        menu = await self.flow.follow("1", turn=first.turn, **self.ctx)
+        self.assertTrue(menu.options)
+        for option in menu.options:
+            item = self.dishes[option["id"]]
+            self.assertFalse({"peanut", "dairy"}.intersection(item["allergens"]))
+            self.assertLessEqual(option["price_paise"], 35000)
+            self.assertLessEqual(option["eta_minutes"], 50)
+        self.assertFalse(menu.cart)

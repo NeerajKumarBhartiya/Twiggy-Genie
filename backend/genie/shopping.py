@@ -16,8 +16,9 @@ from backend.genie.approval import NO, YES, Decision
 from backend.genie.conversation import Conversation
 from backend.genie.mcp_search import explicit_exclusions, search
 from backend.genie.planner import Clarification, PlanningError
+from backend.genie.recommendations import Preferences, asks_for_list, discovery_mode, mode_for, selected
 from backend.genie.quantity import edit_quantity, quantity, requested_units
-from backend.genie.selection import MenuFilters, _read, select_dish, shortlist
+from backend.genie.selection import MenuFilters, _menu, _read, select_dish, shortlist
 from backend.genie.swap import choose_swap, swap_prompt
 from backend.genie.swap_planner import suggest_swap
 
@@ -35,6 +36,8 @@ class Reply:
     next_change_at: str | None = None
     needs_search: bool = False
     offer_alternatives: bool = False
+    restaurants: tuple = ()
+    browse: bool = False
 
 
 def _options(rows):
@@ -85,6 +88,7 @@ class Shopping:
         self._chat = chat
         self._lock = asyncio.Lock()
         self._cart_limits = CheckoutLimits()
+        self.preferences = Preferences()
         self._last_order = None
         self._reset()
 
@@ -92,6 +96,8 @@ class Shopping:
         self._turn = secrets.token_urlsafe(20)
         self._shown = None
         self._alternative = None
+        self._picker = None
+        self._named = False
         self._units = 1
         self._revision = None
         self._swap = None
@@ -99,14 +105,24 @@ class Shopping:
         self._cancel = None
         self._menu = None
 
+    @property
+    def awaiting_restaurants(self):
+        return self._named and self._alternative is not None
+
     def _context(self):
         return {"session_key": self._session, "chat": self._chat, "turn": self._turn}
 
     async def find(self, text, required, *, api_key, transport=None, dialogue=None):
-        """Offer dishes from the first matched restaurant. Never add automatically."""
+        """Offer restaurants or a dish shortlist. Never add automatically."""
         async with self._lock:
             self._reset()
             words = " ".join(text.casefold().split()).rstrip(".!?")
+            discovery = discovery_mode(words)
+            if discovery and (not dialogue or (not dialogue.history and not dialogue.recovering)):
+                filters = MenuFilters.model_validate(required.model_dump(exclude_unset=True))
+                if dialogue:
+                    filters._skip_paneer = dialogue.skip_paneer
+                return await self._restaurants(filters, discovery, set())
             if quantity(words) is not None:
                 return Reply(
                     self._turn,
@@ -233,6 +249,7 @@ class Shopping:
                     if item["restaurant_name"].casefold() == requested
                 ]
                 if not items:
+                    self._named = True
                     return self._ask_alternative(
                         filters,
                         "I couldn't find a match at that restaurant. "
@@ -252,11 +269,45 @@ class Shopping:
                         f"I couldn't find {subject} within your limits. "
                         "Would you like to see alternatives with the same limits?",
                     )
+            if not target and asks_for_list(words):
+                return await self._restaurants(filters, "more", set(), items=items)
+            if not target:
+                items = [i for i in items if i["restaurant_id"] not in self.preferences.excluded]
+                items.sort(key=lambda i: i["restaurant_id"] in self.preferences.seen)
             return await self._offer(items, filters)
 
     def _ask_alternative(self, filters, question):
         self._alternative = (filters, question, self._units)
         return Reply(self._turn, question, offer_alternatives=True)
+
+    async def _restaurants(self, filters, mode, omit, *, items=None, ceiling=None):
+        if ceiling is not None:
+            if ceiling <= 1:
+                return Reply(self._turn, "No cheaper match within your limits.", needs_search=True)
+            cap = min(filters.max_unit_paise or ceiling, ceiling - 1)
+            filters = filters.model_copy(update={"max_unit_paise": cap}, deep=True)
+        if items is None:
+            args = filters.model_dump(exclude_none=True, exclude_unset=True)
+            items = (await _read(self._client, "search_restaurants", {**args, "limit": 100}))["items"]
+        choices = self.preferences.rank(items, filters, mode, omit, ceiling)
+        if isinstance(filters, MenuFilters) and filters._skip_paneer:
+            # Name exclusions are local. Verify displayed prices against eligible dishes.
+            verified = []
+            for row in choices:
+                dishes = await _menu(self._client, row["restaurant_id"], filters)
+                if dishes:
+                    verified.append(row | {
+                        "min_price_paise": min(d["price_paise"] for d in dishes),
+                        "fastest_eta_minutes": min(d["eta_minutes"] for d in dishes),
+                        "matching_dishes": len(dishes),
+                    })
+            choices = verified
+        if not choices:
+            return Reply(self._turn, "No more matching restaurants. Try a new search.", needs_search=True)
+        self.preferences.record(choices)
+        self._picker = (choices, filters, omit | {r["restaurant_id"] for r in choices}, self._units)
+        return Reply(self._turn, "Which restaurant would you like to explore?",
+                     restaurants=tuple(choices), browse=True)
 
     async def _offer(self, items, filters, *, alternative=False):
         if not items:
@@ -284,7 +335,8 @@ class Shopping:
             message = "Here are alternatives. Choose a dish or say no to skip."
         if self._units > 1:
             message += f" Selecting one option adds {self._units} portions. Prices are per portion."
-        return Reply(self._turn, message, _options(rows))
+        self.preferences.record(items[:1])
+        return Reply(self._turn, message, _options(rows), browse=True)
 
     async def usual(self, choices, filters):
         """Recheck availability, profile and current prices via the regular MCP menu."""
@@ -518,11 +570,48 @@ class Shopping:
             shown, revision, context = self._shown, self._revision, self._context()
             cancellation = self._cancel
             pending = self._checkout
+            picker, named = self._picker, self._named
             alternative = self._alternative
             menu, swap = self._menu, self._swap
             self._reset()
             answer = " ".join(text.casefold().split()).rstrip(".!?।")
+            mode = mode_for(answer)
+            if picker:
+                rows, filters, omit, self._units = picker
+                if answer in NO:
+                    return Reply(self._turn, "Cart unchanged.", needs_search=True)
+                if mode == "exclude" and len(rows) == 1:
+                    self.preferences.excluded.add(rows[0]["restaurant_id"])
+                    mode = "more"
+                if answer.startswith("i don't like ") or answer.startswith("i don’t like "):
+                    answer = "skip " + answer.split(" like ", 1)[1]
+                if answer.startswith("skip "):
+                    rejected = selected(rows, answer[5:])
+                    if rejected:
+                        self.preferences.excluded.add(rejected["restaurant_id"])
+                        mode = "more"
+                if mode and mode != "exclude":
+                    cap = min(r["min_price_paise"] for r in rows) if mode == "cheap" else None
+                    result = await self._restaurants(filters, mode, omit, ceiling=cap)
+                    if result.needs_search and mode in {"different", "cheap"}:
+                        self._picker = picker
+                        return Reply(self._turn, "No match for that change. Choose a restaurant or ask for more.",
+                                     restaurants=tuple(rows), browse=True)
+                    return result
+                choice = selected(rows, answer)
+                if choice:
+                    return await self._offer([choice], filters)
+                self._picker = picker
+                return Reply(self._turn, "Choose a restaurant number, say skip 1 or ask for more.",
+                             restaurants=tuple(rows), browse=True)
+            if shown and mode:
+                self._units = shown.units
+                if mode == "exclude":
+                    self.preferences.excluded.add(shown.restaurant)
+                cap = min(price for _, price in shown.dishes) if mode == "cheap" else None
+                return await self._restaurants(shown.filters, mode, set(self.preferences.seen), ceiling=cap)
             if alternative:
+                self._named = named
                 filters, question, self._units = alternative
                 if answer in NO:
                     return Reply(
@@ -537,7 +626,10 @@ class Shopping:
                 page = await _read(
                     self._client, "search_restaurants", {**args, "limit": 100}
                 )
-                return await self._offer(page["items"], filters, alternative=True)
+                if named and len(page["items"]) > 1:
+                    return await self._restaurants(filters, "more", set(), items=page["items"])
+                eligible = [r for r in page["items"] if r["restaurant_id"] not in self.preferences.excluded]
+                return await self._offer(eligible, filters, alternative=True)
             if (shown or swap) and answer in NO:
                 return Reply(
                     self._turn, "No changes made to your cart.", needs_search=True

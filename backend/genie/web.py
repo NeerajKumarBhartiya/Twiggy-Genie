@@ -22,6 +22,7 @@ from backend.commerce.preview import CheckoutLimits
 from backend.commerce.search import SearchFilters
 from backend.commerce.tracking_store import recent_choices
 from backend.genie.planner import Dialogue
+from backend.genie.recommendations import asks_for_list, discovery_mode, mode_for
 from backend.genie.selection import _read
 from backend.genie.shopping import Shopping
 from backend.genie.tool_stream import TracedClient, order_events, stream_turn
@@ -107,6 +108,14 @@ async def _run(state, body, key, token, port):
                 secret = os.environ.get("GROQ_API_KEY", "")
                 if body.action != "search" or body.fresh or not body.language:
                     state.dialogue = None
+                prefs = state.shopping.preferences
+                words = " ".join(body.text.casefold().split()).rstrip(".!?।")
+                if prefs.recent is None and (
+                    mode_for(words) or discovery_mode(words) or asks_for_list(words)
+                    or (state.shopping.awaiting_restaurants and body.action == "reply")
+                ):
+                    past = await run_in_threadpool(recent_choices, token)
+                    prefs.recent = tuple(rid for rid, _ in past)
                 if body.action == "resume":
                     state.limits = body.limits
                     return await state.shopping.resume_checkout(body.limits)

@@ -35,6 +35,21 @@ def check(browser, width, height):
             return route.fulfill(json={"quantities": {}})
         if path == "/api/genie/chat":
             data = req.post_data_json
+            if data.get("text") in {"show restaurants", "1"}:
+                if data["text"] == "show restaurants":
+                    reply = {"turn": "a"*27, "message": "Which restaurant would you like to explore?",
+                             "restaurants": [{"restaurant_name": "Sample Cafe", "cuisine": "Desserts",
+                                              "restaurant_rating": 4.5, "fastest_eta_minutes": 22,
+                                              "min_price_paise": 12000}], "browse": True}
+                else:
+                    if data.get("turn") != "a"*27 or data.get("action") != "reply":
+                        errors.append("Restaurant selection lost its turn")
+                    reply = {"turn": "b"*27, "message": "Choose a dish",
+                             "options": [{"id": "D0001", "name": "Kheer", "price_paise": 12000,
+                                          "eta_minutes": 22, "restaurant_name": "Sample Cafe",
+                                          "spice_level": 0}], "browse": True}
+                return route.fulfill(content_type="text/event-stream",
+                                     body="event: reply\ndata: " + json.dumps(reply) + "\n\n")
             if data.get("language") != "en" or data.get("fresh") is not True:
                 errors.append("Expected fresh English search after language switch")
             if data.get("text") != "Something spicy under ₹300.":
@@ -87,6 +102,19 @@ def check(browser, width, height):
     expect(page.locator("#welcome")).to_be_visible()
     expect(page.locator("#usual")).to_be_hidden()
     expect(send).to_be_in_viewport()
+    box.fill("show restaurants")
+    send.click()
+    pick = page.get_by_role("button", name="1. Sample Cafe", exact=False)
+    expect(pick).to_contain_text("₹120")
+    expect(send).to_be_enabled()
+    if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+        errors.append("Restaurant card overflow")
+    pick.click()
+    expect(page.get_by_role("log")).to_contain_text("Kheer")
+    expect(send).to_be_enabled()
+    if calls.count("/api/genie/chat") != 3:
+        errors.append("Unexpected chat call count")
+    page.get_by_role("button", name="New search").click()
     if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
         errors.append("Horizontal overflow")
     if errors:

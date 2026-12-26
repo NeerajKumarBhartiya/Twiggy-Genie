@@ -35,6 +35,7 @@ frontend/**
 !backend/genie/planner.py
 !backend/genie/prompt_store.py
 !backend/genie/quantity.py
+!backend/genie/recommendations.py
 !backend/genie/search_plan.py
 !backend/genie/selection.py
 !backend/genie/shopping.py

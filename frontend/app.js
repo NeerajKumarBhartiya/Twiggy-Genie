@@ -49,6 +49,8 @@ function tr(en,hi,mix) {
   return language==="hi"?hi:language==="mix"?mix:en;
 }
 const phrases=new Map([
+  ["Which restaurant would you like to explore?",["किस रेस्तराँ का मेन्यू देखें?","Kis restaurant ka menu dekhein?"]],
+  ["No more matching restaurants. Try a new search.",["कोई और विकल्प नहीं मिला। नई खोज करें।","Aur options nahi mile. Nayi search karein."]],
   ["Okay, I’ve dropped that search. Your cart is unchanged.",["खोज रोक दी गई है। कार्ट में कोई बदलाव नहीं हुआ।","Search rok di hai. Cart nahi badla."]],
   ["What’s your limit in rupees? Try ₹300, or say cancel to start over.",["बजट बताइए, जैसे ₹300। रोकने के लिए ‘नहीं’ कहें।","Budget bataiye, jaise ₹300. Rokne ke liye ‘nahi’ kahein."]],
   ["Please enter a valid budget, like ₹300.",["सही रकम लिखें, जैसे ₹300।","Sahi amount likhein, jaise ₹300."]],
@@ -291,10 +293,31 @@ function reply(r) {
     button("No thanks","no");
     return;
   }
+  r.restaurants?.forEach((o,i)=>{
+    const card=add($("log"),"div","","venue");
+    const pick=add(card,"button","","action venue-pick");
+    add(pick,"strong",(i+1)+". "+o.restaurant_name);
+    add(pick,"span",o.cuisine+" · ★ "+o.restaurant_rating.toFixed(1));
+    add(pick,"small",tr("From ","से ","From ")+money(o.min_price_paise)+
+      tr(" · Fastest "," · सबसे तेज़ "," · Fastest ")+o.fastest_eta_minutes+" min");
+    pick.onclick=()=>send(String(i+1),true);
+    const skip=add(card,"button",tr("Skip","हटाएँ","Skip"),"action venue-skip");
+    skip.setAttribute("aria-label",tr("Skip ","हटाएँ ","Skip ")+o.restaurant_name);
+    skip.onclick=()=>send("skip "+(i+1),true);
+  });
   r.options?.forEach((o,i)=>{
     names.set(o.id,o.name);
     button([i+1+". "+o.name,o.restaurant_name,money(o.price_paise),o.eta_minutes+" min","Spice "+o.spice_level].join(" · "),String(i+1));
   });
+  if(r.browse) {
+    const tools=add($("log"),"div","","browse-actions");
+    const option=(label,value)=>{add(tools,"button",label,"action").onclick=()=>send(value,true)};
+    option(tr("Show more","और दिखाएँ","Kuch aur"),"more");
+    option(tr("Cheaper","सस्ता","Sasta"),"cheaper");
+    option(tr("Another cuisine","कुछ अलग","Kuch alag"),"something different");
+    option(tr("Surprise me","आप चुनें","Tum decide karo"),"surprise me");
+    if(r.options?.length) option(tr("Skip restaurant","रेस्तराँ हटाएँ","Restaurant skip karo"),"skip this restaurant");
+  }
   if(r.quote) {
     const q=r.quote, lines=[];
     for(const d of q.deliveries) {
@@ -447,7 +470,7 @@ function opening(text) {
       /^(?:kuch (?:accha|achha|khaane ko|khane ko) (?:batao|suggest karo)|kya khaun)$/.test(words))
     return {message:"Kya khana pasand karenge? Pick a flavour or tell me your budget.",
       choices:["Something spicy","Something light","Dessert"]};
-  if(/^(?:i don['’]?t know,? |not sure,? )?(?:suggest something|surprise me|recommend something|i am hungry|i['’]?m hungry|anything|something|kuch suggest karo|kuch bhi)$/.test(words))
+  if(/^(?:i don['’]?t know,? |not sure,? )?(?:suggest something|recommend something|i am hungry|i['’]?m hungry|anything|something|kuch suggest karo|kuch bhi)$/.test(words))
     return {message:"What sounds good right now — something spicy, something light or a dessert?",
       choices:["Something spicy","Something light","Dessert"]};
   if(/^(?:i don['’]?t know|not sure)$/.test(words))

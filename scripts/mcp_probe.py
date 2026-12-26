@@ -342,8 +342,10 @@ async def verify(http):
             api_key="synthetic",
             transport=httpx.MockTransport(propose),
         )
+        # A repeat search may rotate restaurants. Bind the edit to the current list.
+        assert clarification.options and clarification.turn != choices.turn
+        selected = clarification.options[0]["id"]
         added = await flow.follow("first", turn=clarification.turn, **scope)
-        selected = choices.options[0]["id"]
         assert added.cart["quantities"] == {selected: 1}
         doubled = await flow.follow("make it two", turn=added.turn, **scope)
         assert doubled.cart["quantities"] == {selected: 2}
