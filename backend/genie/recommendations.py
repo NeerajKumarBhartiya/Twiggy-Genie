@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import re
 import secrets
 import asyncio
+import logging
 from time import monotonic
 
 from dataclasses import dataclass, field
@@ -31,7 +32,7 @@ async def city_weather(city):
             return cached
         lat, lon = _CENTRES[city]
         try:
-            async with asyncio.timeout(1.8), httpx.AsyncClient(timeout=1.5, trust_env=False) as client:
+            async with asyncio.timeout(4), httpx.AsyncClient(timeout=3.5, trust_env=False) as client:
                 response = await client.get(
                     "https://api.open-meteo.com/v1/forecast",
                     params={"latitude": lat, "longitude": lon,
@@ -46,7 +47,10 @@ async def city_weather(city):
                     raise ValueError
                 hint = "rain" if rain > 0 else "heat" if temp >= 32 else ""
                 result = {"city": city, "celsius": temp, "hint": hint}
-        except (httpx.HTTPError, TimeoutError, OSError, ValueError, KeyError, TypeError):
+        except (httpx.HTTPError, TimeoutError, OSError, ValueError, KeyError, TypeError) as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            logging.getLogger(__name__).warning("City weather fallback %s %s status=%s",
+                                               city, type(exc).__name__, status)
             result = {}
         _weather_cache[city] = (monotonic() + (900 if result else 60), result)
         return result

@@ -244,6 +244,27 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("biryani", item["name"].lower())
                 self.assertLessEqual(item["eta_minutes"], 30)
 
+    async def test_picks_then_combined_limits(self):
+        case = self.cases[6] | {"profile": dict(self.cases[6]["profile"], city="Bengaluru",
+                                                diet="veg", allergens=[], budget=500)}
+        await self.start(case, "show restaurants")
+        result = await self.flow.find("Picks for me", SearchFilters(max_unit_paise=50000),
+                                      api_key="fixture")
+        for text, bans in [
+            ("Find spicy vegetarian food under ₹300 without peanuts.", {"peanut"}),
+            ("Bhai mujhe kuch spicy chahiye under ₹300, moongfali aur doodh mat daalna.",
+             {"peanut", "dairy"}),
+        ]:
+            result = await self.flow.follow(text, turn=result.turn, **self.ctx)
+            self.assertTrue(result.restaurants)
+            filters = self.flow._picker[1]
+            self.assertEqual(filters.max_unit_paise, 29999)
+            self.assertEqual(filters.min_spice, 3)
+            self.assertEqual(filters.diet, "veg")
+            self.assertEqual(set(filters.avoid), bans)
+            self.assertTrue(all(r["price_cap"] == 29999 for r in result.restaurants))
+        self.assertNotIn("add_to_cart", self.calls)
+
     async def test_personalized_browse_respects_constraints(self):
         from backend.genie.planner import Dialogue
 

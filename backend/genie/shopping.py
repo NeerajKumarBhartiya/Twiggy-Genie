@@ -106,6 +106,7 @@ class Shopping:
         self._chat = chat
         self._lock = asyncio.Lock()
         self._cart_limits = CheckoutLimits()
+        self._browse_cap = None
         self.preferences = Preferences()
         self._last_order = None
         self._reset()
@@ -150,6 +151,7 @@ class Shopping:
         async with self._lock:
             self._reset()
             words = " ".join(text.casefold().split()).rstrip(".!?")
+            self._browse_cap = None
             target, _ = restaurant_request(text)
             if dialogue:
                 target = target or dialogue.restaurant
@@ -639,14 +641,40 @@ class Shopping:
                 if answer in {"nothing", "nothing else", "kuch nahi", "kuchh nahi"}:
                     return Reply(self._turn, "No changes made to your cart.", needs_search=True)
                 current = picker[1] if picker else shown.filters if shown else alternative[0]
-                # A new exclusion invalidates every previously displayed choice.
-                # Re-read eligible dishes without treating the text as consent.
+                # Merge simultaneous refinements before refreshing any shortlist.
                 avoid = explicit_exclusions(text)
+                changes = {}
                 if avoid:
+                    changes["avoid"] = sorted(avoid.union(current.avoid))
+                caps = []
+                for amount in re.findall(
+                    r"\b(?:under|below|less than)\s*(?:₹|rs\.?|inr)?\s*"
+                    r"(\d{1,7}(?:\.\d{1,2})?)(?!\d|[.,]\d|\s*(?:min|sec|hour|hr))", answer
+                ):
+                    whole, _, fraction = amount.partition(".")
+                    caps.append(max(0, int(whole) * 100 + int(fraction.ljust(2, "0")) - 1))
+                if caps:
+                    if self._browse_cap is not None:
+                        caps.append(self._browse_cap)
+                    self._browse_cap = min(caps)
+                    if current.max_unit_paise is not None:
+                        caps.append(current.max_unit_paise)
+                    changes["max_unit_paise"] = min(caps)
+                if re.search(r"\b(?:spicy|teekha|tikha)\b", answer) and not re.search(
+                    r"\b(?:no|not|less|avoid|without)\s+(?:very |too )?spicy\b", answer
+                ):
+                    changes["min_spice"] = max(3, current.min_spice)
+                if re.search(r"\bveg(?:etarian)?\b", answer) and not re.search(
+                    r"\bnon[ -]?veg", answer
+                ) and current.diet != "jain":
+                    changes["diet"] = "veg"
+                corrected = dish_request(answer, current)
+                if corrected and not avoid:
                     self._units = picker[3] if picker else shown.units if shown else alternative[2]
-                    updated = current.model_copy(
-                        update={"avoid": sorted(avoid.union(current.avoid))}, deep=True
-                    )
+                    return await self._dish_lookup(corrected.model_copy(update=changes))
+                if changes:
+                    self._units = picker[3] if picker else shown.units if shown else alternative[2]
+                    updated = current.model_copy(update=changes, deep=True)
                     if alternative:
                         self._named, self._missing = named, missing
                         return self._ask_alternative(updated, alternative[1])
@@ -660,10 +688,6 @@ class Shopping:
                     return self._ask_alternative(
                         updated, "No matches on this menu. Check other restaurants with these limits?"
                     )
-                corrected = dish_request(answer, current)
-                if corrected:
-                    self._units = picker[3] if picker else shown.units if shown else alternative[2]
-                    return await self._dish_lookup(corrected)
                 if alternative and missing and re.fullmatch(r"₹?[1-9][0-9]{0,4}", answer):
                     cap = int(answer.lstrip("₹")) * 100
                     self._named = True
@@ -814,7 +838,7 @@ class Shopping:
                 menu = (shown.restaurant, shown.filters)
                 self._cart_limits = self._bounded(limits or CheckoutLimits())
                 self._cart_limits = self._bounded(
-                    CheckoutLimits(max_eta_minutes=shown.filters.max_eta_minutes)
+                    CheckoutLimits(max_eta_minutes=shown.filters.max_eta_minutes, max_total_paise=self._browse_cap)
                 )
                 expected = shown.revision + 1
                 message = "Dish added."
