@@ -575,6 +575,28 @@ class WeatherTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result, await city_weather(city))
             self.assertEqual(get.await_count, 3)
 
+    async def test_rate_limit_shared_and_cache_expires(self):
+        import httpx
+        from backend.genie import recommendations as rec
+        request = httpx.Request("GET", "https://example.org")
+        limited = httpx.Response(429, headers={"Retry-After": "4000"}, request=request)
+        old = {"city": "Bengaluru", "hint": "rain", "celsius": 24}
+        with (patch.object(rec, "_weather_cache", {"Bengaluru": (100, 0, old)}),
+              patch.object(rec, "_retry_at", 0),
+              patch.object(rec, "monotonic", return_value=1100) as clock,
+              patch("httpx.AsyncClient.get", return_value=limited) as get):
+            self.assertTrue((await rec.city_weather("Bengaluru"))["stale"])
+            self.assertEqual(rec._retry_at, 5100)
+            self.assertEqual(await rec.city_weather("Pune"), {})
+            clock.return_value = 3700
+            self.assertEqual(await rec.city_weather("Bengaluru"), {})
+            get.assert_awaited_once()
+            self.assertEqual(rec._retry_seconds(None), 900)
+            self.assertEqual(rec._retry_seconds("invalid"), 900)
+            clock.return_value = 5101
+            await rec.city_weather("Delhi")
+            self.assertEqual(get.await_count, 2)
+
     async def test_timeout_and_malformed_data(self):
         from unittest.mock import patch, Mock
         from backend.genie.recommendations import city_weather

@@ -26,7 +26,7 @@ Search planning has a separate boundary. The validator checks the tool name and 
 
 ### Ranking and voice
 
-[Recommendation ranking](backend/genie/recommendations.py) starts with eligible restaurants. It combines matching menu depth, affordability, rating, ETA, recent orders and variety. Explicit skips remove candidates. Feedback and time of day adjust ranking. Picks for me uses fixed city coordinates with [Open-Meteo](https://open-meteo.com/). Precipitation takes priority over heat (32 °C or above). Results are cached for 15 minutes per city, with a 60-second cooldown after failure. Manual weather hints take precedence. They cannot change a dietary constraint.
+[Recommendation ranking](backend/genie/recommendations.py) starts with eligible restaurants. It combines matching menu depth, affordability, rating, ETA, recent orders and variety. Explicit skips remove candidates. Feedback and time of day adjust ranking. Picks for me uses fixed city coordinates with [Open-Meteo](https://open-meteo.com/). Precipitation takes priority over heat (32 °C or above). Results are cached for 15 minutes per city, with a 60-second cooldown after failure. HTTP 429 pauses requests across all cities in this worker for the Retry-After interval (minimum 60 seconds, default 15 minutes). During failures or simultaneous lookups, readings under one hour old are labelled as cached. Otherwise ranking falls back to time and preferences. Manual weather hints take precedence. They cannot change a dietary constraint.
 
 Voice recognition fills the message field. The browser waits for the customer to submit it. Playback reads the rendered reply and choices on request. Browser speech services can require network access. Typed input remains available.
 

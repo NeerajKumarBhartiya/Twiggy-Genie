@@ -531,7 +531,8 @@ function weatherNote(data) {
   }
   const condition=data.hint==="rain"?tr("Rain","बारिश","Baarish"):
     data.hint==="heat"?tr("Hot","गर्मी","Garmi"):tr("Dry","सूखा","Dry");
-  note.textContent=data.city+" · "+data.celsius+" °C · "+condition+" · ";
+  const label=data.stale?tr("Cached (under 1 hour) · ","पिछले घंटे का मौसम · ","Pichhle ghante ka weather · "):"";
+  note.textContent=label+data.city+" · "+data.celsius+" °C · "+condition+" · ";
   const source=add(note,"a","Open-Meteo");
   source.href="https://open-meteo.com/";
   source.target="_blank";

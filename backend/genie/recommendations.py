@@ -4,7 +4,8 @@ import re
 import secrets
 import asyncio
 import logging
-from time import monotonic
+from time import monotonic, time
+from email.utils import parsedate_to_datetime
 
 from dataclasses import dataclass, field
 
@@ -19,17 +20,39 @@ _CENTRES = {
     "Mumbai": (19.08, 72.88), "Pune": (18.52, 73.86),
 }
 _weather_cache = {}
-_weather_locks = {city: asyncio.Lock() for city in _CENTRES}
+_weather_lock = asyncio.Lock()
+_retry_at = 0.0
+
+
+def _retry_seconds(value):
+    if value:
+        try:
+            if value.isascii() and value.isdigit():
+                return max(60, int(value[:12]))
+            return max(60, parsedate_to_datetime(value).timestamp() - time())
+        except (ValueError, TypeError, OverflowError, OSError):
+            pass
+    return 900
+
+
+def _recent(saved, cached):
+    if cached and monotonic() - saved < 3600:
+        return cached | {"stale": True}
+    return {}
 
 
 async def city_weather(city):
     """Return a public ranking hint, with a short cooldown on failure."""
     if city not in _CENTRES:
         return {}
-    async with _weather_locks[city]:
-        expires, cached = _weather_cache.get(city, (0, {}))
-        if monotonic() < expires:
-            return cached
+    global _retry_at
+    now = monotonic()
+    saved, retry, cached = _weather_cache.get(city, (0, 0, {}))
+    if cached and now - saved < 900:
+        return cached
+    if now < max(_retry_at, retry) or _weather_lock.locked():
+        return _recent(saved, cached)
+    async with _weather_lock:
         lat, lon = _CENTRES[city]
         try:
             async with asyncio.timeout(4), httpx.AsyncClient(timeout=3.5, trust_env=False) as client:
@@ -51,8 +74,12 @@ async def city_weather(city):
             status = getattr(getattr(exc, "response", None), "status_code", None)
             logging.getLogger(__name__).warning("City weather fallback %s %s status=%s",
                                                city, type(exc).__name__, status)
-            result = {}
-        _weather_cache[city] = (monotonic() + (900 if result else 60), result)
+            if status == 429:
+                delay = _retry_seconds(exc.response.headers.get("Retry-After"))
+                _retry_at = monotonic() + delay
+            _weather_cache[city] = (saved, monotonic() + 60, cached)
+            return _recent(saved, cached)
+        _weather_cache[city] = (monotonic(), 0, result)
         return result
 
 
