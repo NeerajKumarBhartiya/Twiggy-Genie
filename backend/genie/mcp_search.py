@@ -45,12 +45,12 @@ def local_exclusions(words: str) -> set[str]:
 def explicit_exclusions(text: str) -> set[str]:
     """Supplement planner filters for common explicit exclusions in this search."""
     words = " ".join(re.sub(r"[-_]", " ", text.casefold()).split())
+    separator = r"(?: ?, ?(?:(?:and|or|aur) )?| ?[/&+] ?| (?:and|or|aur) )"
+    foods = rf"({_TERM}(?:{separator}{_TERM})*)"
     lists = re.findall(
-        r"\b(?:no|without|avoid|allergic to|allergy to|free of) ("
-        + _TERM + r"(?:(?:, ?(?:and |or )?| and | or | & )" + _TERM + r")*)",
-        words,
+        r"\b(?:no|without|avoid|allergic to|allergy to|free of|bina) " + foods, words
     )
-    lists.extend(re.findall("(" + _TERM + r") free\b", words))
+    lists.extend(re.findall(foods + r" (?:free|(?:se )?allerg(?:y|ies)|ke bina)\b", words))
     return local_exclusions(words) | {
         key
         for group in lists
@@ -112,9 +112,10 @@ def dish_request(text, filters):
         changes["diet"] = "veg"
     if price:
         cap = int(price) * 100 - 1
-        changes["max_unit_paise"] = min(cap, filters.max_unit_paise or cap)
+        changes["max_unit_paise"] = cap if filters.max_unit_paise is None else min(cap, filters.max_unit_paise)
     if eta:
-        changes["max_eta_minutes"] = min(int(eta), filters.max_eta_minutes or int(eta))
+        changes["max_eta_minutes"] = (int(eta) if filters.max_eta_minutes is None
+                                      else min(int(eta), filters.max_eta_minutes))
     return filters.model_copy(update=changes, deep=True)
 
 

@@ -328,7 +328,9 @@ class Shopping:
         if ceiling is not None:
             if ceiling <= 1:
                 return Reply(self._turn, "No cheaper match within your limits.", needs_search=True)
-            cap = min(filters.max_unit_paise or ceiling, ceiling - 1)
+            cap = ceiling - 1
+            if filters.max_unit_paise is not None:
+                cap = min(filters.max_unit_paise, cap)
             filters = filters.model_copy(update={"max_unit_paise": cap}, deep=True)
         if items is None:
             args = filters.model_dump(exclude_none=True, exclude_unset=True)
@@ -631,6 +633,27 @@ class Shopping:
                 if answer in {"nothing", "nothing else", "kuch nahi", "kuchh nahi"}:
                     return Reply(self._turn, "No changes made to your cart.", needs_search=True)
                 current = picker[1] if picker else shown.filters if shown else alternative[0]
+                # A new exclusion invalidates every previously displayed choice.
+                # Re-read eligible dishes without treating the text as consent.
+                avoid = explicit_exclusions(text)
+                if avoid:
+                    self._units = picker[3] if picker else shown.units if shown else alternative[2]
+                    updated = current.model_copy(
+                        update={"avoid": sorted(avoid.union(current.avoid))}, deep=True
+                    )
+                    if alternative:
+                        self._named, self._missing = named, missing
+                        return self._ask_alternative(updated, alternative[1])
+                    if picker:
+                        previous_pages = picker[2] - {row["restaurant_id"] for row in picker[0]}
+                        return await self._restaurants(updated, "more", previous_pages)
+                    result = await self._offer([{"restaurant_id": shown.restaurant}], updated)
+                    if result.options:
+                        return result
+                    self._named = True
+                    return self._ask_alternative(
+                        updated, "No matches on this menu. Check other restaurants with these limits?"
+                    )
                 corrected = dish_request(answer, current)
                 if corrected:
                     self._units = picker[3] if picker else shown.units if shown else alternative[2]
