@@ -8,7 +8,7 @@
 
 ![Browser chat and external clients share one authenticated MCP gateway. Groq returns proposals and PostgreSQL stores order state.](docs/diagrams/system.svg)
 
-The browser sends a turn to `POST /api/genie/chat`. Genie opens an MCP connection to the loopback address using the caller’s bearer token. The stream returns tool events and a final reply. The trace identifies the tool and its progress without copying raw tool arguments or results into the event log. Account and cart HTTP routes also serve the browser directly.
+The browser sends a turn to `POST /api/genie/chat`. Genie opens an MCP connection to the loopback address using the caller’s bearer token. The browser requests SSE text deltas after the server validates the complete reply. Tool events arrive during execution. Only the final reply enables actions. This streams prepared text, without exposing raw model tokens. The trace identifies the tool and its progress without copying raw tool arguments or results into the event log. Account and cart HTTP routes also serve the browser directly.
 
 External clients call `/mcp` using Streamable HTTP. The gateway validates the session, removes the authorization header before invoking the SDK and holds the token in request-local context. Tool arguments cannot select a different account. Missing or invalid credentials return HTTP 401. A database error during session validation returns HTTP 503.
 
@@ -26,7 +26,7 @@ Search planning has a separate boundary. The validator checks the tool name and 
 
 ### Ranking and voice
 
-[Recommendation ranking](backend/genie/recommendations.py) starts with eligible restaurants. It combines matching menu depth, affordability, rating, ETA, recent orders and variety. Explicit skips remove candidates. Feedback and time of day adjust ranking. Rainy day and Hot weather are user-selected hints. They cannot change a dietary constraint.
+[Recommendation ranking](backend/genie/recommendations.py) starts with eligible restaurants. It combines matching menu depth, affordability, rating, ETA, recent orders and variety. Explicit skips remove candidates. Feedback and time of day adjust ranking. Picks for me uses fixed city coordinates with [Open-Meteo](https://open-meteo.com/). Precipitation takes priority over heat (32 °C or above). Results are cached for 15 minutes per city, with a 60-second cooldown after failure. Manual weather hints take precedence. They cannot change a dietary constraint.
 
 Voice recognition fills the message field. The browser waits for the customer to submit it. Playback reads the rendered reply and choices on request. Browser speech services can require network access. Typed input remains available.
 

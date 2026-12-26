@@ -430,10 +430,11 @@ async function followOrder(id,stage,retries=2) {
     },3000);
   }
 }
-function reply(r) {
+function reply(r,bubble) {
   turn=r.needs_search ? null : r.turn;
   ready=!!r.cart && !!turn;
-  say(r.message);
+  if(bubble) bubble.textContent=translated(r.message);
+  else say(r.message);
   if (!turn) return;
   if(r.offer_alternatives) {
     button("Show alternatives","yes");
@@ -521,20 +522,61 @@ async function* frames(res) {
     }
   }
 }
+function weatherNote(data) {
+  const note=add($("log"),"small","","weather-note");
+  if(!Number.isFinite(data.celsius)) {
+    note.textContent=tr("Weather unavailable. Using time of day.",
+      "मौसम उपलब्ध नहीं है। समय के अनुसार सुझाव।","Weather nahi mila. Samay ke hisaab se picks.");
+    return;
+  }
+  const condition=data.hint==="rain"?tr("Rain","बारिश","Baarish"):
+    data.hint==="heat"?tr("Hot","गर्मी","Garmi"):tr("Dry","सूखा","Dry");
+  note.textContent=data.city+" · "+data.celsius+" °C · "+condition+" · ";
+  const source=add(note,"a","Open-Meteo");
+  source.href="https://open-meteo.com/";
+  source.target="_blank";
+  source.rel="noopener noreferrer";
+}
+
 async function stream(res,trace) {
-  let final=null;
-  for await(const {event,data} of frames(res)) {
+  let final=null, bubble=null, text="";
+  try {
+    for await(const {event,data} of frames(res)) {
+      if(final) throw new Error("Unexpected trailing event");
       if(event==="tool") {
         trace.firstChild.textContent=data.label+" · "+data.state;
         add(trace,"div",data.tool+" · "+data.state);
-        $("log").scrollTop=$("log").scrollHeight;
-      } else if(event==="reply"&&!final) final=data;
+      } else if(event==="weather") {
+        weatherNote(data);
+      } else if(event==="delta" && typeof data.text==="string") {
+        text+=data.text;
+        // Local translations need a complete template before display.
+        if(language==="en") {
+          bubble??=add($("log"),"div","","bubble");
+          bubble.textContent=text;
+        }
+      } else if(event==="reply") final=data;
       else throw new Error("stream");
+      $("log").scrollTop=$("log").scrollHeight;
+    }
+    if(!final || (text && text!==final.message)) throw new Error("Incomplete reply");
+  } catch(error) {
+    bubble?.remove();
+    throw error;
   }
-  if(!final) throw new Error("missing reply");
   trace.firstChild.textContent="Tool activity ("+(trace.childElementCount-1)+" events)";
   trace.open=false;
-  reply(final);
+  if(text && !bubble) {
+    const parts=translated(final.message).split(" ");
+    bubble=add($("log"),"div","","bubble");
+    const stride=Math.max(2,Math.ceil(parts.length/10));
+    for(let i=stride;i<parts.length;i+=stride) {
+      bubble.textContent=parts.slice(0,i).join(" ");
+      $("log").scrollTop=$("log").scrollHeight;
+      await new Promise(resolve=>setTimeout(resolve,30));
+    }
+  }
+  reply(final,bubble);
   $("log").scrollTop=$("log").scrollHeight;
 }
 function search(text) {
@@ -718,6 +760,9 @@ async function send(value,internal=false) {
       body={chat,action:"resume",text:"checkout",limits:limit?{max_total_paise:limit}:{}};
     } else body=search(query);
     if(Object.keys(votes).length) body.votes=votes;
+    body.stream_text=true;
+    if(body.action==="search" && /^(picks for me|what should i eat now)[.!?]*$/i.test(body.text))
+      body.weather_city=profile.city;
     await stream(await api("genie/chat",body),trace);
     fresh=false;
   } catch(e) {

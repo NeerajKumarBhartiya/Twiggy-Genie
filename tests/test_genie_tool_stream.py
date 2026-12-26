@@ -27,6 +27,30 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
 
         return [frame async for frame in stream_turn(run)]
 
+    async def test_disconnect_during_text(self):
+        async def run():
+            return Reply("turn", "Select a restaurant for your next meal.")
+        stream = stream_turn(run, stream_text=True)
+        self.assertTrue((await anext(stream)).startswith(b"event: delta"))
+        await stream.aclose()
+        with self.assertRaises(StopAsyncIteration):
+            await anext(stream)
+
+    async def test_text_before_actions(self):
+        message = "दो व्यंजन  ₹300 में मिलेंगे। Choose a dish."
+        async def run():
+            await self.client.call_tool("get_menu", {})
+            return Reply("turn", message, options=({"id": "D0001"},))
+
+        frames = [f async for f in stream_turn(run, stream_text=True)]
+        self.assertTrue(all(f.startswith(b"event: tool") for f in frames[:2]))
+        chunks = frames[2:-1]
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(f.startswith(b"event: delta") and set(payload(f)) == {"text"}
+                            for f in chunks))
+        self.assertEqual("".join(payload(f)["text"] for f in chunks), message)
+        self.assertEqual(payload(frames[-1])["options"], [{"id": "D0001"}])
+
     async def test_trace_privacy(self):
         for tool in (
             "view_cart",

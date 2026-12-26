@@ -535,15 +535,49 @@ class NamedLookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restaurant_request("show dosa from Cafe Blue 12"), ("cafe blue 12", False))
 
 
+class WeatherTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cached_city_conditions(self):
+        from unittest.mock import patch, Mock
+        from backend.genie.recommendations import city_weather
+        with patch("backend.genie.recommendations._weather_cache", {}), patch(
+            "httpx.AsyncClient.get"
+        ) as get:
+            self.assertEqual(await city_weather("Unknown"), {})
+            get.assert_not_called()
+            for city, temp, rain, hint in (("Delhi", 32, 0, "heat"), ("Pune", 35, 1, "rain"),
+                                           ("Mumbai", 27, 0, "")):
+                response = Mock()
+                response.json.return_value = {"current": {"temperature_2m": temp, "precipitation": rain}}
+                get.return_value = response
+                result = await city_weather(city)
+                self.assertEqual(result["hint"], hint)
+                self.assertEqual(result, await city_weather(city))
+            self.assertEqual(get.await_count, 3)
+
+    async def test_timeout_and_malformed_data(self):
+        from unittest.mock import patch, Mock
+        from backend.genie.recommendations import city_weather
+        with patch("backend.genie.recommendations._weather_cache", {}), patch(
+            "httpx.AsyncClient.get", side_effect=[TimeoutError(), Mock(json=lambda: {})]
+        ) as get:
+            for city in ("Delhi", "Delhi", "Chennai"):
+                self.assertEqual(await city_weather(city), {})
+            self.assertEqual(get.await_count, 2)
+
+
 class TasteTests(unittest.TestCase):
-    def ranked(self, votes=None, context="", recent=()):
+    def ranked(self, votes=None, context="", recent=(), weather=""):
         from backend.genie.recommendations import Preferences
 
         rows = [dict(restaurant_id=rid, restaurant_name=rid, cuisine=cuisine,
                      min_price_paise=12000, fastest_eta_minutes=20, restaurant_rating=4.5)
                 for rid, cuisine in (("R001", "Chinese"), ("R002", "Healthy"), ("R003", "Healthy"))]
-        prefs = Preferences(votes=votes or {}, recent=recent, context=context)
+        prefs = Preferences(votes=votes or {}, recent=recent, context=context, weather=weather)
         return prefs.rank(rows, SearchFilters(), "more", set())
+
+    def test_manual_context_overrides_weather(self):
+        self.assertIn("heat", self.ranked(weather="heat")[0]["reasons"])
+        self.assertEqual(self.ranked(context="dinner", weather="heat")[0]["cuisine"], "Chinese")
 
     def test_feedback_isolated_and_reversible(self):
         rows = self.ranked({"R003": 1}, "quick")

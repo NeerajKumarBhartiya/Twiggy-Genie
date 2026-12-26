@@ -23,10 +23,10 @@ from backend.commerce.search import SearchFilters
 from backend.commerce.tracking_store import recent_choices
 from backend.genie.groups import Draft, install_groups
 from backend.genie.planner import Dialogue
-from backend.genie.recommendations import asks_for_list, discovery_mode, mode_for
+from backend.genie.recommendations import asks_for_list, city_weather, discovery_mode, mode_for
 from backend.genie.selection import _read
 from backend.genie.shopping import Shopping
-from backend.genie.tool_stream import TracedClient, order_events, stream_turn
+from backend.genie.tool_stream import TracedClient, _frame, order_events, stream_turn
 
 __all__ = ["app"]
 
@@ -36,6 +36,8 @@ class Message(BaseModel):
     chat: UUID
     language: Literal["en", "hi", "mix"] | None = None
     fresh: bool = False
+    stream_text: bool = False
+    weather_city: str | None = Field(default=None, max_length=32)
     # Untrusted display preferences. Never passed to the planner or commerce.
     votes: dict[Annotated[str, Field(pattern=r"^R[0-9]{3}$")],
                 Annotated[int, Field(strict=True, ge=-1, le=1)]] = Field(default_factory=dict, max_length=120)
@@ -209,8 +211,18 @@ async def chat(body: Message, request: Request):
 
     async def events():
         try:
+            if body.action == "search":
+                prefs = state.shopping.preferences
+                prefs.weather = ""
+                if body.weather_city and body.text.casefold().rstrip(".!?") in {
+                    "picks for me", "what should i eat now"
+                }:
+                    weather = await city_weather(body.weather_city)
+                    prefs.weather = weather.get("hint", "")
+                    yield _frame("weather", weather)
             async with aclosing(
-                stream_turn(lambda: _run(state, body, key, token, port))
+                stream_turn(lambda: _run(state, body, key, token, port),
+                            stream_text=body.stream_text)
             ) as events_iter:
                 async for frame in events_iter:
                     yield frame

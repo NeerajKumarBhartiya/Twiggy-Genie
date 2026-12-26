@@ -2,9 +2,55 @@
 from datetime import datetime, timedelta, timezone
 import re
 import secrets
+import asyncio
+from time import monotonic
+
 from dataclasses import dataclass, field
 
+import httpx
+
 from backend.genie.selection import CHOICES
+
+# Only fixed city centres go to Open-Meteo. Cache entries and locks are bounded.
+_CENTRES = {
+    "Bengaluru": (12.97, 77.59), "Chennai": (13.08, 80.27),
+    "Delhi": (28.61, 77.21), "Hyderabad": (17.39, 78.49),
+    "Mumbai": (19.08, 72.88), "Pune": (18.52, 73.86),
+}
+_weather_cache = {}
+_weather_locks = {city: asyncio.Lock() for city in _CENTRES}
+
+
+async def city_weather(city):
+    """Return a public ranking hint, with a short cooldown on failure."""
+    if city not in _CENTRES:
+        return {}
+    async with _weather_locks[city]:
+        expires, cached = _weather_cache.get(city, (0, {}))
+        if monotonic() < expires:
+            return cached
+        lat, lon = _CENTRES[city]
+        try:
+            async with asyncio.timeout(1.8), httpx.AsyncClient(timeout=1.5, trust_env=False) as client:
+                response = await client.get(
+                    "https://api.open-meteo.com/v1/forecast",
+                    params={"latitude": lat, "longitude": lon,
+                            "current": "temperature_2m,precipitation"},
+                )
+                response.raise_for_status()
+                current = response.json()["current"]
+                temp, rain = current["temperature_2m"], current["precipitation"]
+                if type(temp) not in (int, float) or type(rain) not in (int, float):
+                    raise ValueError
+                if not (-60 <= temp <= 60 and 0 <= rain <= 500):
+                    raise ValueError
+                hint = "rain" if rain > 0 else "heat" if temp >= 32 else ""
+                result = {"city": city, "celsius": temp, "hint": hint}
+        except (httpx.HTTPError, TimeoutError, OSError, ValueError, KeyError, TypeError):
+            result = {}
+        _weather_cache[city] = (monotonic() + (900 if result else 60), result)
+        return result
+
 
 MODES = {
     "more": {"more", "more options", "show more", "other restaurants", "kuch aur",
@@ -103,6 +149,7 @@ class Preferences:
 
     votes: dict = field(default_factory=dict, repr=False)
     context: str = ""
+    weather: str = ""
 
     def record(self, rows):
         for row in rows:
@@ -158,6 +205,9 @@ class Preferences:
             if cuisine in AFFINITY.get(period, ()):
                 reasons.append(period)
                 bonus += 12 if self.context else 4
+            if not self.context and cuisine in AFFINITY.get(self.weather, ()):
+                reasons.append(self.weather)
+                bonus += 8
             if period == "quick":
                 bonus += 28 * (1 - row["fastest_eta_minutes"] / slow)
                 reasons.append("quick")

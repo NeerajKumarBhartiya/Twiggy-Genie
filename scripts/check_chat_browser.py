@@ -58,6 +58,14 @@ def check(browser, width, height):
             return route.fulfill(json={"quantities": {}})
         if path == "/api/genie/chat":
             data = req.post_data_json
+            if data.get("text") == "Picks for me":
+                if not data.get("stream_text") or data.get("weather_city") != profiles[-1]["city"]:
+                    errors.append("Missing weather city or stream request")
+                frames = [("weather", {"city": data.get("weather_city"), "hint": "heat", "celsius": 34}),
+                          ("delta", {"text": "Choose a"}), ("delta", {"text": " restaurant."}),
+                          ("reply", {"message": "Choose a restaurant.", "needs_search": True})]
+                return route.fulfill(content_type="text/event-stream", body="".join(
+                    f"event: {event}\ndata: {json.dumps(payload)}\n\n" for event, payload in frames))
             if data.get("text","").startswith("mujhe kuch teekha"):
                 if "moongfali aur doodh mat daalna" not in data["text"] or data["limits"].get("max_total_paise") != 29999:
                     errors.append("Budget reply lost allergy context or price cap")
@@ -222,6 +230,11 @@ def check(browser, width, height):
     expect(send).to_be_enabled()
     if calls.count("/api/genie/chat") != before + 1:
         errors.append("Unexpected model requests while waiting for budget")
+    page.get_by_role("button", name="New search").click()
+    page.locator('[data-idea="Picks for me"]').click()
+    expect(page.locator(".weather-note")).to_contain_text("34 °C")
+    expect(send).to_be_enabled()
+    expect(page.locator("#log .bubble:not(.mine)")).to_have_count(1)
     if errors:
         raise AssertionError(errors)
     context.close()

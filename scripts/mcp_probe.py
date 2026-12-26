@@ -181,6 +181,11 @@ async def verify_chat(http, token, other):
             if line.startswith("data: ")
         ]
         assert events and "turn" in events[-1], "Missing final chat reply"
+        if body.get("stream_text"):
+            chunks = [e["text"] for e in events[:-1] if set(e) == {"text"}]
+            assert len(chunks) >= 2 and "".join(chunks) == events[-1]["message"]
+            assert all(set(e) == {"text"} for e in events[-1-len(chunks):-1])
+            events = events[:-1-len(chunks)] + [events[-1]]
         assert all(set(e) == {"label", "tool", "state"} for e in events[:-1])
         return events[-1], [e["tool"] for e in events[:-1] if e["state"] == "started"]
 
@@ -192,7 +197,7 @@ async def verify_chat(http, token, other):
         patch.dict(os.environ, {"GROQ_API_KEY": "synthetic"}),
         patch("backend.genie.mcp_search.plan_search", return_value=proposal),
     ):
-        shown, tools = await send(initial)
+        shown, tools = await send(initial | {"stream_text": True})
     assert shown["options"] and tools == ["search_restaurants", "view_cart", "get_menu"]
     foreign = await http.post(
         path, headers={"Authorization": "Bearer " + other}, json=follow(shown, "first")

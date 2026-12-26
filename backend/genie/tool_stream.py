@@ -62,7 +62,7 @@ class TracedClient:
         return result
 
 
-async def stream_turn(run):
+async def stream_turn(run, *, stream_text=False):
     """Run one async reply factory. Close the generator on disconnect."""
     queue = asyncio.Queue(maxsize=16)
 
@@ -76,6 +76,17 @@ async def stream_turn(run):
             if not isinstance(reply, Reply):
                 raise TypeError("Expected a shopping reply")
             final = _frame("reply", asdict(reply))
+            # Serialize the entire validated reply before exposing any text.
+            if stream_text:
+                words = reply.message.split(" ")
+                stride = max(2, (len(words) + 11) // 12)
+                for start in range(0, len(words), stride):
+                    part = " ".join(words[start:start + stride])
+                    if start:
+                        part = " " + part
+                    await queue.put(_frame("delta", {"text": part}))
+                    if start + stride < len(words):
+                        await asyncio.sleep(0.035)
         except (RuntimeError, TypeError, ValueError, OverflowError):
             final = _frame(
                 "error",
@@ -99,7 +110,7 @@ async def stream_turn(run):
                 yield b": keep-alive\n\n"
                 continue
             yield frame
-            if not frame.startswith(b"event: tool\n"):
+            if frame.startswith((b"event: reply\n", b"event: error\n")):
                 break
     finally:
         task.cancel()

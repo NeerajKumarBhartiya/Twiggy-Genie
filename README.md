@@ -36,10 +36,10 @@ Create a test account in the web app with a unique email and password. Set your 
 | Search and edits | In Hyderabad, try “biryani within 30 minutes”, then “cheaper” | Restaurant cards distinguish the cheapest price from the fastest ETA. Menu IDs distinguish duplicate labels. |
 | Safety | In Bengaluru, try “Order from Chaat House 49”, then “no dairy” | This refreshes menu choices. Save ongoing restrictions in your profile. A chat filter applies to the current search and does not retroactively edit your cart. |
 | Confirmation | Review the cart, decline, then ask for another preview | An order above ₹2,000 or the saved budget needs another confirmation. Explicit checkout caps still apply. |
-| Conversation | Try “mujhe biryani chahiye” or “कितना समय लगेगा” after ordering | English, Hindi and Hinglish support depends on the request. Tool progress streams before the final reply. |
+| Conversation | Try “mujhe biryani chahiye” or “कितना समय लगेगा” after ordering | English, Hindi and Hinglish support depends on the request. Tool progress and validated reply text stream over SSE. The browser assembles Hindi and Hinglish templates before showing them in parts. |
 | Tracking | Leave the order open in chat | Status updates arrive over SSE. Use Track order to recover after interruption. |
 | Preferences | Try “My usual” after signing in with prior orders, or rate a restaurant | Signed-in votes stay in the current browser. Guest feedback lasts until reload. |
-| Context | Select Picks for me, Rainy day or Hot weather | Ranking uses India time or the conditions you select. There is no location or weather feed. |
+| Context | Select Picks for me, Rainy day or Hot weather | Picks for me combines India time with city weather from [Open-Meteo](https://open-meteo.com/). Manual weather choices override the automatic hint. If weather is unavailable, time and preferences still work. |
 | Voice | Open the microphone menu, choose a language, then dictate or read a reply | Browser support and permission are required. Speech may be processed online. Review the transcript and press Send yourself. |
 | Group orders | Open a dish shortlist, select Group basket and copy the private link | Friends can add servings to a temporary draft. Only the host can import picks and approve checkout. |
 
