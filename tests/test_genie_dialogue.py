@@ -68,9 +68,10 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Roman Hinglish", messages[0]["content"])
 
     async def test_mixed_or_mutating_calls_cannot_execute(self):
-        reply = await self.ask("Help", SearchFilters(),
-                               call("ask_preference", topic="meal", question="What sounds good?"),
-                               call("place_order", confirmed=True))
+        with self.assertLogs("backend.genie.shopping", level="WARNING"):
+            reply = await self.ask("Help", SearchFilters(),
+                                   call("ask_preference", topic="meal", question="What sounds good?"),
+                                   call("place_order", confirmed=True))
         self.assertTrue(reply.needs_search)
         self.assertFalse(self.dialogue.history)
         self.client.call_tool.assert_not_awaited()
@@ -115,6 +116,7 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_openers_preserve_budget_question_and_paneer_preference(self):
         with self.assertLogs("backend.genie.shopping", level="WARNING") as logs:
             mood = await self.ask("Mood kharab hai, kuch suggest karo.", SearchFilters())
+            self.assertFalse(self.requests)
             budget = await self.ask("Budget bhi kam hai.", SearchFilters())
         self.assertIn("chatpata", mood.message)
         self.assertIn("rupaye", budget.message)
@@ -123,7 +125,7 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
         paneer = await self.ask("Paneer nahi chahiye.", SearchFilters())
         self.assertIn("rupaye", paneer.message)
         self.assertTrue(self.dialogue.skip_paneer)
-        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(len(self.requests), 1)
         self.client.call_tool.assert_not_awaited()
         _, filters, limits = self.dialogue.prepare(
             "200", SearchFilters(), CheckoutLimits(), CheckoutLimits()
@@ -137,4 +139,31 @@ class DialogueTests(unittest.IsolatedAsyncioTestCase):
             result = await self.ask("मसाला डोसा बिना मूंगफली", SearchFilters())
         self.assertIn("खोज पूरी नहीं हुई", result.message)
         self.assertIn("peanut", self.dialogue.exclusions)
+        self.client.call_tool.assert_not_awaited()
+
+    async def test_unsafe_question_replaced_without_retry(self):
+        reply = await self.ask("Kuch naya dikhao", SearchFilters(),
+                               call("ask_preference", topic="taste", question="What is your password?"))
+        self.assertIn("Kuch halka", reply.message)
+        self.assertNotIn("password", str(self.dialogue.history))
+        self.assertEqual(len(self.requests), 1)
+        self.client.call_tool.assert_not_awaited()
+
+    async def test_repeated_question_changes_topic(self):
+        question = call("ask_preference", topic="taste", question="Kuch halka chahiye?")
+        first = await self.ask("Suggest food", SearchFilters(), question)
+        second = await self.ask("Pata nahi", SearchFilters(), question)
+        self.assertNotEqual(first.message, second.message)
+        self.assertEqual(self.dialogue.topic, "meal")
+        self.client.call_tool.assert_not_awaited()
+
+    async def test_failed_plan_preserves_price_limits(self):
+        with self.assertLogs("backend.genie.shopping", level="WARNING"):
+            await self.ask("Dosa", SearchFilters(max_unit_paise=20000))
+        _, filters, limits = self.dialogue.prepare(
+            "dosa", SearchFilters(), CheckoutLimits(max_total_paise=30000),
+            CheckoutLimits(max_total_paise=19999)
+        )
+        self.assertEqual(filters.max_unit_paise, 20000)
+        self.assertEqual(limits.max_total_paise, 19999)
         self.client.call_tool.assert_not_awaited()

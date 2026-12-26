@@ -67,6 +67,7 @@ class Dialogue:
     exclusions: set[str] = field(default_factory=set, repr=False)
     units: int = 1
     skip_paneer: bool = False
+    recovering: bool = False
     filters: SearchFilters = field(default_factory=SearchFilters, repr=False)
 
     def remember(self, text, question, topic, filters):
@@ -78,7 +79,7 @@ class Dialogue:
         """Never derive an enforceable price from assistant prose."""
         filters = self.merge(current)
         bounds = limits.model_dump(exclude_none=True)
-        if self.history:
+        if self.history or self.recovering:
             for key, value in previous.model_dump(exclude_none=True).items():
                 bounds[key] = min(value, bounds.get(key, value))
         if self.topic == "budget":
@@ -140,7 +141,31 @@ def question_tool():
     }}
 
 
-def parse_question(raw):
+def safe_question(topic, language, previous):
+    """Recover only the topic. Never display rejected model prose."""
+    if topic == previous:
+        topic = "meal" if topic != "meal" else "taste"
+    prompts = {
+        "en": {
+            "budget": "How much would you like to spend?",
+            "taste": "Would you prefer something light, spicy or sweet?",
+            "meal": "What dish or cuisine sounds good to you?",
+        },
+        "hi": {
+            "budget": "आप कितना खर्च करना चाहेंगे?",
+            "taste": "हल्का, तीखा या मीठा, क्या पसंद करेंगे?",
+            "meal": "आज कौन सी डिश खाने का मन है?",
+        },
+        "mix": {
+            "budget": "Kitne rupaye tak dekhein?",
+            "taste": "Kuch halka, teekha ya meetha pasand karenge?",
+            "meal": "Aaj kaunsi dish khane ka mann hai?",
+        },
+    }
+    return Clarification(prompts[language][topic], topic)
+
+
+def parse_question(raw, dialogue=None):
     """Only accept one standalone question. All other calls use parse_proposal."""
     try:
         obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
@@ -156,6 +181,8 @@ def parse_question(raw):
         if set(args) != {"topic", "question"} or args["topic"] not in ("budget", "taste", "meal"):
             raise ValueError
         q = args["question"]
+        if isinstance(q, str):
+            q = " ".join(q.split())
         if (not isinstance(q, str) or not 5 <= len(q) <= 220
                 or not q.endswith("?") or q.count("?") != 1
                 or not all(c.isalpha() or unicodedata.category(c).startswith("M")
@@ -163,7 +190,11 @@ def parse_question(raw):
                 or re.search(r"password|otp|payment|address|phone|email|card|confirm|checkout|"
                              r"placed|ordered|verified|guarantee|allergen|safe|पासवर्ड|पता बत|"
                              r"भुगतान|पुष्टि|फ़ोन|मोबाइल|ओटीपी|सुरक्षित|ऑर्डर हो", q, re.I)):
+            if dialogue is not None:
+                raise safe_question(args["topic"], dialogue.language, dialogue.topic)
             raise ValueError
+        if dialogue and dialogue.history and q == dialogue.history[-1][1]:
+            raise safe_question(args["topic"], dialogue.language, dialogue.topic)
         raise Clarification(q, args["topic"])
     except (KeyError, ValueError, TypeError, AttributeError, RecursionError):
         raise PlanningError("Invalid preference question") from None
@@ -205,7 +236,11 @@ async def plan_search(
             f"You are Genie, a meal assistant. Answer in {language}. "
             "Use exactly one tool. For mood, uncertainty, casual conversation or an "
             "unclear meal request use ask_preference. Briefly acknowledge what the "
-            "person said, then ask one specific food question. Be natural. "
+            "person said without assuming how they feel, then ask one specific food question. "
+            "Use everyday language, no scripts or repeated greetings. Use one final question "
+            "mark, no emoji, digits, currency or links. Keep it under 180 characters. "
+            "If they say you decide, search with their constraints. Never choose for checkout. "
+            "If a dish and constraints are clear, search immediately. "
             "If money is tight ask their budget without suggesting a number. "
             "Do not repeat answered questions. Never ask for personal information, "
             "promise availability, state prices or imply an order was made. "
@@ -217,6 +252,7 @@ async def plan_search(
         if dialogue.skip_paneer:
             instructions += " Exclude paneer dishes. Other dairy is allowed unless otherwise restricted."
         if required.max_unit_paise is not None:
+            instructions += " Budget already given. Do not ask about price again."
             instructions += f" Set max_unit_paise no higher than {required.max_unit_paise}."
         if required.max_eta_minutes is not None:
             instructions += f" Set max_eta_minutes no higher than {required.max_eta_minutes}."
@@ -250,5 +286,5 @@ async def plan_search(
     if response.status_code != 200:
         raise PlanningError(f"Provider HTTP {response.status_code}")
     if dialogue is not None:
-        parse_question(response.content)
+        parse_question(response.content, dialogue)
     return parse_proposal(response.content, required)

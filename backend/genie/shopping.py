@@ -134,6 +134,13 @@ class Shopping:
                 words,
             ):
                 dialogue.skip_paneer = True
+            # Standalone mood and budget openers need no model or catalogue request.
+            if dialogue:
+                preference = preference_fallback(words, dialogue.language)
+                if preference and not dialogue.history:
+                    topic, question = preference
+                    dialogue.remember(text, question, topic, required)
+                    return Reply(self._turn, question, needs_search=True)
             # A preference alone is not a request for an arbitrary shortlist.
             if dialogue and dialogue.skip_paneer and re.fullmatch(
                 r"(?:(?:mujhe|मुझे) )?(?:(?:no|without|bina|बिना) (?:paneer|पनीर)|"
@@ -183,6 +190,10 @@ class Shopping:
                     topic, question = fallback
                     dialogue.remember(text, question, topic, required)
                     return Reply(self._turn, question, needs_search=True)
+                # Keep the customer's limits even if a provider request fails.
+                # Never replay the rejected request or an earlier cart operation.
+                dialogue.recovering = True
+                dialogue.filters = required.model_copy(deep=True)
                 message = {
                     "hi": "अभी खोज पूरी नहीं हुई। डिश और बजट बताकर फिर कोशिश करें।",
                     "mix": "Abhi search nahi ho paayi. Dish aur budget batakar phir try karein.",

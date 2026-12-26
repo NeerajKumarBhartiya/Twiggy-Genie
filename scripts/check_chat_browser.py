@@ -56,6 +56,7 @@ def check(browser, width, height):
     send = page.get_by_role("button", name="Send message")
     for text, expected in [
         ("Hi", "Hi! What are you craving today?"),
+        ("Hey, kya kar rahe ho?", "Aaj kya scene hai?"),
         ("I am hungry", "What sounds good right now"),
         ("Mujhe bhook lagi hai", "Kuch teekha, halka ya meetha"),
         ("नमस्ते", "नमस्ते! आज आपका क्या खाने का मन है?"),

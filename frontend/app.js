@@ -40,7 +40,7 @@ const usual=$("usual"); // Keep the reference while the welcome panel is detache
 let language="en";
 function detectLanguage(text) {
   if(/[\u0900-\u0963]/.test(text)) language="hi";
-  else if (/\b(namaste|namaskar|mujhe|mujhko|pata|yaar|kharab|kam|mann|aaj|bhookh?|bhukh?|kuch|khaun|khana|chahiye|batao|dikhao|karo|kar do|wala|wali|bina|nahi|kaise|shukriya|dhanyavaad|rupaye|se kam|ke andar|teekha|tikha|hai)\b/i.test(text))
+  else if (/\b(namaste|namaskar|kya|rahe|kaisi|tum|mujhe|mujhko|pata|yaar|kharab|kam|mann|aaj|bhookh?|bhukh?|kuch|khaun|khana|chahiye|batao|dikhao|karo|kar do|wala|wali|bina|nahi|kaise|shukriya|dhanyavaad|rupaye|se kam|ke andar|teekha|tikha|hai)\b/i.test(text))
     language="mix";
   else if (/^(?:(?:actually|okay|ok|well|instead|yes)[, ]+)*(?:hi|hello|hey|thanks|thank you|help|how are you|i am|i'm|i want|find|show|please|can you|make it|in english)\b/i.test(text))
     language="en";
@@ -381,6 +381,14 @@ function opening(text) {
   }
   if(/^(thanks|thank you|thank you so much|shukriya|dhanyavaad|धन्यवाद)$/.test(words))
     return {message:"You’re welcome!"};
+  if(/^(?:(?:hi|hey|hello)[, ]+)?(?:kya kar (?:rahe|rahi) ho|kya chal raha hai|क्या कर रहे हो|क्या चल रहा है|what are you doing|what['’]?s up)$/.test(words)) {
+    if(turn) return {message:tr("I’m here. We can pick up where we left off.",
+      "हम वहीं से आगे बढ़ सकते हैं जहाँ रुके थे।","Jahan ruke the, wahin se aage badhein?")};
+    if(budgetFor) return {message:"What’s your spending limit in rupees?"};
+    return {message:tr("Thinking about food, as usual! What are you in the mood for?",
+      "बस, आज के खाने की बात करते हैं! क्या खाने का मन है?",
+      "Bas, khaane ki baat karne ko ready hoon! Aaj kya scene hai?")};
+  }
   if(/^(?:कैसे हो|how are you|kaise ho|kya haal hai)$/.test(words))
     return {message:turn?"I’m ready to help. We can continue where we left off.":
       budgetFor?"I’m ready to help. What’s your budget in rupees?":
