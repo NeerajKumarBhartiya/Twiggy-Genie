@@ -342,6 +342,7 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
                     "order_id": placed.order_id,
                     "status": self.stage,
                     "placed_at": getattr(self, "order_time", None),
+                    "quote": {"eta_minutes": 24},
                     "cancellable": self.stage == "ACCEPTED",
                 },
             }
@@ -358,7 +359,8 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         for question in ("Kitna Time lagega", "How much time it wale take",
                          "कितना टाइम लगेगा?", "How long will it take?"):
             reply = await self.flow.follow(question, turn=reply.turn, **self.ctx)
-            self.assertIn("Simulated delivery in about", reply.message)
+            self.assertIn("Original delivery estimate: 24 min.", reply.message)
+            self.assertIn("Demo time remaining: 2 min", reply.message)
             self.assertEqual(reply.status, "ACCEPTED")
         self.stage = "DELIVERED"
         reply = await self.flow.follow("ETA?", turn=reply.turn, **self.ctx)

@@ -40,6 +40,24 @@ class Reply:
     browse: bool = False
 
 
+def order_timing(state, now):
+    """Expose only the checkout estimate and remaining simulator duration."""
+    if state.get("status") in {"DELIVERED", "CANCELLED"}:
+        return {}
+    timing = {}
+    quote = state.get("quote")
+    eta = quote.get("eta_minutes") if isinstance(quote, dict) else None
+    if type(eta) is int and eta > 0:
+        timing["eta_minutes"] = eta
+    try:
+        elapsed = (now - datetime.fromisoformat(state["placed_at"])).total_seconds()
+        if 0 <= elapsed < STAGES[-1][0]:
+            timing["demo_seconds"] = ceil(STAGES[-1][0] - elapsed)
+    except (KeyError, ValueError, TypeError, OverflowError):
+        pass  # Never invent a countdown for an invalid timestamp.
+    return timing
+
+
 def _options(rows):
     keys = (
         "id",
@@ -316,6 +334,10 @@ class Shopping:
             args = filters.model_dump(exclude_none=True, exclude_unset=True)
             items = (await _read(self._client, "search_restaurants", {**args, "limit": 100}))["items"]
         choices = self.preferences.rank(items, filters, mode, omit, ceiling)
+        # "Cheaper" can revisit a previous offer if no new venue qualifies.
+        # Reuse the fresh filtered response. Explicit skips still apply in rank().
+        if not choices and mode == "cheap" and omit and ceiling is not None:
+            choices = self.preferences.rank(items, filters, mode, set(), ceiling)
         if isinstance(filters, MenuFilters) and filters._skip_paneer:
             # Name exclusions are local. Verify displayed prices against eligible dishes.
             verified = []
@@ -557,13 +579,15 @@ class Shopping:
         allowed = stage in {"PLACED", "ACCEPTED"} and state.get("cancellable") is True
         message = labels[stage]
         if not ask and stage not in {"DELIVERED", "CANCELLED"}:
-            try:
-                elapsed = (datetime.now(UTC) - datetime.fromisoformat(state["placed_at"])).total_seconds()
-                if 0 <= elapsed < STAGES[-1][0]:
-                    seconds = ceil(STAGES[-1][0] - elapsed)
-                    message += f" Simulated delivery in about {seconds} seconds."
-            except (KeyError, ValueError, TypeError, OverflowError):
-                pass  # Show the verified stage without guessing a time.
+            timing = order_timing(state, datetime.now(UTC))
+            if "eta_minutes" in timing:
+                message += f" Original delivery estimate: {timing['eta_minutes']} min."
+            if "demo_seconds" in timing:
+                minutes, seconds = divmod(timing["demo_seconds"], 60)
+                duration = " ".join(part for part in (
+                    f"{minutes} min" if minutes else "", f"{seconds} sec" if seconds else ""
+                ) if part)
+                message += f" Demo time remaining: {duration}."
         if ask and allowed:
             self._cancel = oid
             message = f"Cancel your latest order ending in {oid[-6:]}? Reply yes or no."

@@ -5,7 +5,7 @@ import json
 from contextvars import ContextVar
 from dataclasses import asdict
 
-from backend.genie.shopping import Reply
+from backend.genie.shopping import Reply, order_timing
 
 _LABELS = {
     "search_restaurants": "Finding restaurants",
@@ -129,7 +129,7 @@ async def order_events(read, order_id):
                 ):
                     raise ValueError
                 if stage != last:
-                    yield _frame("status", {"status": stage})
+                    yield _frame("status", {"status": stage, **order_timing(order, datetime.now(UTC))})
                     last = stage
                 else:
                     yield b": heartbeat\n\n"

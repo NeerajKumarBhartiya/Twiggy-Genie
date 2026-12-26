@@ -273,6 +273,35 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(group.needs_search)
         self.assertEqual(set(self.calls), {"search_restaurants"})
 
+    async def test_cheaper_can_revisit_but_never_unskip(self):
+        from backend.genie.planner import Dialogue
+
+        await self.start(self.cases[6], "show restaurants")
+        self.profile = UserProfile(city="Hyderabad", diet="veg", allergens=[], budget=500,
+                                   address="Test", latitude=17.389227, longitude=78.48036)
+        for skip in (False, True):
+            self.flow = Shopping(self, **self.ctx)
+            first = await self.flow.find("Show me biryani within 30 minutes", SearchFilters(),
+                                         api_key="fixture", dialogue=Dialogue())
+            self.assertEqual(min(o["price_paise"] for o in first.options), 22800)
+            more = await self.flow.follow("skip this restaurant" if skip else "more",
+                                          turn=first.turn, **self.ctx)
+            self.assertEqual(min(r["min_price_paise"] for r in more.restaurants), 28600)
+            self.calls.clear()
+            cheaper = await self.flow.follow("cheaper", turn=more.turn, **self.ctx)
+            self.assertEqual(self.calls, ["search_restaurants"])
+            if skip:
+                self.assertEqual(cheaper.restaurants, more.restaurants)
+                self.assertIn("No match", cheaper.message)
+                continue
+            self.assertEqual(cheaper.restaurants[0]["min_price_paise"], 22800)
+            menu = await self.flow.follow("1", turn=cheaper.turn, **self.ctx)
+            self.assertTrue(menu.options)
+            for item in menu.options:
+                self.assertIn("Biryani", item["name"])
+                self.assertLess(item["price_paise"], 28600)
+                self.assertLessEqual(item["eta_minutes"], 30)
+
     async def test_skip_restaurant_and_cheaper_dishes(self):
         first = await self.start(self.cases[6], "show restaurants")
         ignored = first.restaurants[0]["restaurant_id"]

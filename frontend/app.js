@@ -95,9 +95,12 @@ const phrases=new Map([
 function translated(s) {
   if(language==="en") return s;
   const local=(hi,mix)=>tr(s,hi,mix);
-  const eta=s.match(/^(.+) Simulated delivery in about (\d+) seconds\.$/);
-  if(eta) return translated(eta[1])+local(` सिमुलेटेड डिलीवरी में लगभग ${eta[2]} सेकंड बाकी हैं।`,
-    ` Demo delivery mein lagbhag ${eta[2]} seconds baaki hain.`);
+  const times=s.match(/^(.+?)(?: Original delivery estimate: (\d+) min[.])?(?: Demo time remaining: (?:(\d+) min ?)?(?:(\d+) sec)?[.])?$/);
+  if(times && times.slice(2).some(Boolean)) {
+    const estimate=times[2]?local(" मूल अनुमान: "," Original estimate: ")+duration(Number(times[2])*60)+".":"";
+    const left=Number(times[3]||0)*60+Number(times[4]||0);
+    return translated(times[1])+estimate+(left?local(" डेमो में शेष समय: "," Demo mein baaki: ")+duration(left)+".":"");
+  }
   if(phrases.has(s)) return local(...phrases.get(s));
   if(/^(?:Namaste|Hi)! (?:What are you craving today|You can continue|What.+your budget in rupees|Your cart is saved)/.test(s)) {
     if(turn) return local("नमस्ते! पिछली बातचीत जारी रख सकते हैं।","Namaste! Jahan ruke the, wahin se aage badhein?");
@@ -322,8 +325,41 @@ const stages=[
   ["DELIVERED","Delivered"]
 ];
 let tracking=null;
+function duration(seconds) {
+  const minutes=Math.floor(seconds/60), rest=seconds%60;
+  return [minutes?minutes+tr(" min"," मिनट"," min"):"",
+          rest?rest+tr(" sec"," सेकंड"," sec"):""].filter(Boolean).join(" ");
+}
+function stopClock(view) {
+  clearInterval(view.timer);
+  view.clock.hidden=true;
+}
+function timing(view,data) {
+  if(view.index<0 || view.index===4) return;
+  if(Number.isSafeInteger(data.eta_minutes) && data.eta_minutes>0) {
+    view.estimate.textContent=tr("Original delivery estimate","डिलीवरी का मूल अनुमान","Delivery ka original estimate")
+      +" · "+duration(data.eta_minutes*60);
+    view.estimate.hidden=false;
+  }
+  if(!Number.isSafeInteger(data.demo_seconds) || data.demo_seconds<=0) return;
+  stopClock(view);
+  const deadline=performance.now()+data.demo_seconds*1000;
+  function tick() {
+    const remaining=Math.ceil((deadline-performance.now())/1000);
+    if(remaining<=0) {
+      clearInterval(view.timer);
+      view.clock.textContent=tr("Checking delivery status…","स्थिति जाँच रहे हैं…","Status check ho raha hai…");
+      return;
+    }
+    view.clock.textContent=tr("Demo countdown","डेमो में शेष समय","Demo mein baaki")+" · "+duration(remaining);
+  }
+  view.clock.hidden=false;
+  view.timer=setInterval(tick,1000);
+  tick();
+}
 function stopTracking() {
   if(!tracking) return;
+  stopClock(tracking);
   tracking.controller.abort();
   tracking.card.remove();
   tracking=null;
@@ -339,7 +375,11 @@ function paintOrder(view,stage) {
   view.steps.hidden=index<0;
   Array.from(view.steps.children).forEach((step,i)=>step.classList.toggle("done",i<=index));
   if(index<0 || index>=2) view.cancel.hidden=true;
-  if(index<0 || index===4) view.check.hidden=true;
+  if(index<0 || index===4) {
+    view.check.hidden=true;
+    stopClock(view);
+    view.estimate.hidden=true;
+  }
 }
 async function followOrder(id,stage,retries=2) {
   stopTracking();
@@ -350,12 +390,18 @@ async function followOrder(id,stage,retries=2) {
   const steps=add(card,"div","","delivery-steps");
   steps.setAttribute("aria-hidden","true");
   stages.forEach(()=>add(steps,"span"));
+  const estimate=add(card,"div","","delivery-estimate");
+  const clock=add(card,"div","","delivery-clock");
+  estimate.hidden=clock.hidden=true;
+  clock.setAttribute("aria-live","off");
+  add(card,"small",tr("Simulated order · Demo runs on an accelerated clock.",
+    "डेमो ऑर्डर · समय तेज़ी से चलता है।","Demo order · Simulation tez chalti hai."),"delivery-note");
   const check=add(card,"button","Track order","action");
   const cancel=add(card,"button","Cancel order","action");
   check.onclick=()=>send("track order");
   cancel.onclick=()=>send("cancel order");
   const controller=new AbortController();
-  const view={card,title,caption,steps,check,cancel,controller,id};
+  const view={card,title,caption,steps,estimate,clock,check,cancel,controller,id};
   tracking=view;
   paintOrder(view,stage);
   if(check.hidden) return;
@@ -369,11 +415,13 @@ async function followOrder(id,stage,retries=2) {
       if(tracking!==view) return;
       if(event!=="status") throw new Error("Tracking paused");
       paintOrder(view,data.status);
+      timing(view,data);
     }
     if(!check.hidden) throw new Error("Tracking interrupted");
   } catch {
     controller.abort();
     if(tracking!==view || check.hidden) return;
+    stopClock(view);
     caption.textContent="Paused · tap Track order";
     if(retries>0) setTimeout(()=>{
       if(tracking===view && !busy && !check.hidden) void followOrder(id,view.stage,retries-1);

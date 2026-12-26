@@ -91,3 +91,7 @@ button {
 .venue-pick .reason {color:#25634e; font-weight:600}
 .rating-controls {grid-column:1/-1}
 .rating-controls small {font-size:12px}
+
+.delivery-estimate,.delivery-clock {font-size:14px; margin-top:8px; font-variant-numeric:tabular-nums}
+.delivery-clock {font-weight:700}
+.delivery-note {display:block; margin-top:6px; color:#456451}

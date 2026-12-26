@@ -24,6 +24,30 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
         with patch("backend.genie.tool_stream.asyncio.sleep", new_callable=AsyncMock):
             return [frame async for frame in order_events(read, "mine")]
 
+    async def test_tracking_shares_only_public_timing(self):
+        from datetime import UTC, datetime, timedelta
+
+        row = response("PREPARING")
+        row["order"].update(quote={"eta_minutes": 24, "items": "private"},
+                            placed_at=(datetime.now(UTC) - timedelta(seconds=65)).isoformat())
+        active, final = await self.collect(row, response("DELIVERED"))
+        self.assertIn(b'"eta_minutes":24', active)
+        self.assertIn(b'"demo_seconds":', active)
+        for key in (b"private", b"placed_at", b"quote", b"mine"):
+            self.assertNotIn(key, active)
+        self.assertNotIn(b"demo_seconds", final)
+
+    def test_simulator_boundaries_and_invalid_clock(self):
+        from datetime import UTC, datetime, timedelta
+        from backend.genie.shopping import order_timing
+
+        now = datetime.now(UTC)
+        for elapsed, left in ((-1, None), (0, 180), (45, 135), (120, 60), (179, 1), (180, None)):
+            data = {"placed_at": (now - timedelta(seconds=elapsed)).isoformat()}
+            self.assertEqual(order_timing(data, now).get("demo_seconds"), left)
+        self.assertEqual(order_timing({"placed_at": "invalid"}, now), {})
+        self.assertEqual(order_timing({"status": "CANCELLED", "placed_at": now.isoformat()}, now), {})
+
     async def test_all_stages(self):
         stages = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
         frames = await self.collect(*(response(s) for s in stages))
