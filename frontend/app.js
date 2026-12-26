@@ -35,10 +35,11 @@ let profile=defaults(), token="", member=false, busy=false, mode, limit=null;
 let chat=crypto.randomUUID(), turn="", ready=false, cart=null;
 const names=new Map();
 const welcome=$("welcome");
+const usual=$("usual"); // Keep the reference while the welcome panel is detached.
 const say=(text,cls="")=>add($("log"),"div",text,"bubble "+cls);
 function refresh() {
-  $("usual").hidden=!member;
-  $("usual").disabled=busy;
+  usual.hidden=!member;
+  usual.disabled=busy;
   $("city").textContent=profile.city;
   $("diet").textContent=diets[profile.diet];
   $("user").textContent=member?"Account":"Sign in";
@@ -372,7 +373,7 @@ $("text").onkeydown=e=>{
 document.querySelectorAll("[data-idea]").forEach(b=>b.onclick=()=>send(b.dataset.idea));
 $("checkout").onclick=()=>send("checkout");
 $("reset").onclick=reset;
-$("usual").onclick=()=>send("My usual");
+usual.onclick=()=>send("My usual");
 $("bag").onclick=()=>$("panel").classList.add("open");
 $("close").onclick=()=>$("panel").classList.remove("open");
 for(const city of Object.keys(cities)) $("cities").add(new Option(city,city));
