@@ -374,6 +374,7 @@ async def verify(http):
         selected = clarification.options[0]["id"]
         added = await flow.follow("first", turn=clarification.turn, **scope)
         assert added.cart["quantities"] == {selected: 1}
+        assert added.cart["names"][selected] == clarification.options[0]["name"]
         doubled = await flow.follow("make it two", turn=added.turn, **scope)
         assert doubled.cart["quantities"] == {selected: 2}
         replay = await flow.follow("make it three", turn=added.turn, **scope)

@@ -54,6 +54,12 @@ def check(browser, width, height):
             return route.fulfill(json={"token": f"offline-{len(profiles)}"})
         if path == "/api/auth/logout":
             return route.fulfill(status=204)
+        if path == "/api/profile" and req.headers.get("authorization") == "Bearer offline-member":
+            return route.fulfill(json={"city": "Bengaluru", "diet": "veg", "allergens": [], "budget": 500})
+        if path == "/api/cart" and req.headers.get("authorization") == "Bearer offline-member":
+            return route.fulfill(json={"revision": 7, "quantities": {"D0001": 2},
+                                       "names": {"D0001": "Paneer Butter Masala"},
+                                       "totals": {"subtotal_paise": 57200}})
         if path == "/api/cart":
             return route.fulfill(json={"quantities": {}})
         if path == "/api/genie/chat":
@@ -100,6 +106,8 @@ def check(browser, width, height):
                 errors.append("Expected fresh English search after language switch")
             if data.get("text") != "Something spicy under ₹300.":
                 errors.append("Unexpected chat request")
+            if data.get("filters", {}).get("max_unit_paise") != 29999:
+                errors.append("Strict search boundary lost")
             if data.get("limits", {}).get("max_total_paise") != 29999:
                 errors.append("Budget changed")
             reply = {"message": "Offline reply received", "needs_search": True}
@@ -235,6 +243,19 @@ def check(browser, width, height):
     expect(page.locator(".weather-note")).to_contain_text("34 °C")
     expect(send).to_be_enabled()
     expect(page.locator("#log .bubble:not(.mine)")).to_have_count(1)
+    for message, expected in (("Switch to Hindi.", "हिंदी में जवाब"),
+                              ("Hinglish mein bolo.", "Hinglish mein jawab"),
+                              ("Please reply in English.", "reply in English")):
+        box.fill(message)
+        send.click()
+        expect(page.get_by_role("log")).to_contain_text(expected)
+    page.evaluate("sessionStorage.setItem('twiggy.member', 'offline-member')")
+    page.reload()
+    expect(page.locator("#user")).to_have_text("Account")
+    expect(page.locator("#contents")).to_contain_text("2 × Paneer Butter Masala")
+    expect(page.locator("#contents")).not_to_contain_text("D0001")
+    expect(page.locator("#contents .cart-actions button")).to_have_count(4)
+    expect(page.locator("#checkout")).to_be_enabled()
     if errors:
         raise AssertionError(errors)
     context.close()

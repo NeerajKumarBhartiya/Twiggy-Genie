@@ -20,12 +20,13 @@ from backend.commerce.auth import digest_token
 from backend.commerce.gateway import app, commerce, valid_session
 from backend.commerce.preview import CheckoutLimits
 from backend.commerce.search import SearchFilters
-from backend.commerce.tracking_store import recent_choices
+from backend.commerce.tracking_store import latest_order_id, recent_choices
 from backend.genie.groups import Draft, install_groups
 from backend.genie.planner import Dialogue
 from backend.genie.recommendations import asks_for_list, city_weather, discovery_mode, mode_for
 from backend.genie.selection import _read
 from backend.genie.shopping import Shopping
+from backend.genie.quantity import cart_command, tracking_request
 from backend.genie.tool_stream import TracedClient, _frame, order_events, stream_turn
 
 __all__ = ["app"]
@@ -36,6 +37,8 @@ class Message(BaseModel):
     chat: UUID
     language: Literal["en", "hi", "mix"] | None = None
     fresh: bool = False
+    cart_edit: bool = False
+    displayed_revision: int | None = Field(default=None, strict=True, ge=0)
     stream_text: bool = False
     weather_city: str | None = Field(default=None, max_length=32)
     # Untrusted display preferences. Never passed to the planner or commerce.
@@ -119,6 +122,15 @@ async def _run(state, body, key, token, port):
                 prefs = state.shopping.preferences
                 prefs.votes = body.votes
                 words = " ".join(body.text.casefold().split()).rstrip(".!?।")
+                if tracking_request(words):
+                    state.dialogue = None
+                    oid = await run_in_threadpool(latest_order_id, token)
+                    return await state.shopping.track_latest(oid, body.turn)
+                if body.action == "search" and (command := cart_command(words)):
+                    state.dialogue = None
+                    return await state.shopping.cart_request(
+                        command, body.displayed_revision, allow_edit=body.cart_edit
+                    )
                 if prefs.recent is None and (
                     mode_for(words) or discovery_mode(words) or asks_for_list(words)
                     or (state.shopping.awaiting_restaurants and body.action == "reply")
@@ -160,6 +172,7 @@ async def _run(state, body, key, token, port):
                 return await state.shopping.follow(
                     body.text,
                     turn=body.turn,
+                    displayed_revision=body.displayed_revision,
                     session_key=key,
                     chat=str(body.chat),
                     limits=state.limits,
@@ -204,7 +217,8 @@ async def chat(body: Message, request: Request):
         {"filters", "limits"}
     ):
         raise HTTPException(422, "Start a new search to change limits")
-    if body.action == "search" and not os.environ.get("GROQ_API_KEY"):
+    if (body.action == "search" and not os.environ.get("GROQ_API_KEY")
+            and not cart_command(body.text) and not tracking_request(body.text)):
         raise HTTPException(503, "Search unavailable")
     port = request.scope["server"][1]
     state = _reserve(key, body)

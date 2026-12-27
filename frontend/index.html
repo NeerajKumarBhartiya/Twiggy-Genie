@@ -60,7 +60,9 @@
 <dialog id="modal"><form id="settings">
 <div class="bar"><strong id="title">Your preferences</strong><button type="button" id="dismiss" aria-label="Close">×</button></div>
 <div id="credentials"><label>Email<input id="email" type="email" autocomplete="username"></label>
-<label>Password<input id="password" type="password" maxlength="128" autocomplete="current-password"></label></div>
+<label>Password<input id="password" type="password" maxlength="128" autocomplete="current-password"></label>
+<label><input id="keepTab" type="checkbox"> Stay signed in on reload in this tab</label>
+<small>Leave unchecked on shared devices. Reload signs you out when unchecked.</small></div>
 <div id="fields">
 <div class="pair"><label>City<select id="cities"></select></label><label>Diet<select id="diets"></select></label></div>
 <label>Default budget (₹)<input id="budget" type="number" min="1" max="1000000"></label>

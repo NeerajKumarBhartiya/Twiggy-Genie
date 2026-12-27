@@ -242,7 +242,7 @@ async def plan_search(
         "canonical allergen identifiers. Do not invent preferences. Use paise for "
         "per-dish prices. A unit cap alone cannot guarantee the total. "
         "Use min_spice 3 for spicy unless a different level is explicit. "
-        "For under N rupees include max_unit_paise N times 100 as a necessary "
+        "For under N rupees use N times 100 minus one paise or a tighter required "
         "upper bound. Checkout separately enforces the total including fees. "
         "For a named restaurant omit its name from dish and cuisine. "
         "If only a restaurant is given, search broadly with explicit constraints. "

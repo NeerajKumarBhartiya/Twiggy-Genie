@@ -244,6 +244,58 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("biryani", item["name"].lower())
                 self.assertLessEqual(item["eta_minutes"], 30)
 
+    def test_exact_price_and_time_bounds(self):
+        from backend.genie.shopping import narrow_limits, price_bound
+        for text in ("under ₹272", "less than ₹272", "below ₹272"):
+            self.assertEqual(price_bound(text), 27199)
+        for text in ("up to ₹272", "maximum ₹272", "₹272 or less"):
+            self.assertEqual(price_bound(text), 27200)
+        self.assertIsNone(price_bound("under 15 minutes"))
+        limits, cap = narrow_limits("order 10 dosas under ₹300 total", SearchFilters(), 10)
+        self.assertEqual((limits["max_unit_paise"], cap), (2999, 29999))
+        limits, _ = narrow_limits("within 15 minutes under ₹280", SearchFilters(max_eta_minutes=10), 1)
+        self.assertEqual(limits, {"max_unit_paise": 27999, "max_eta_minutes": 10})
+
+    async def test_shorter_eta_across_pages(self):
+        case = self.cases[6] | {"profile": dict(self.cases[6]["profile"], city="Bengaluru",
+                                                diet="veg", allergens=[], budget=500)}
+        await self.start(case, "show restaurants")
+        seen = []
+        original = self.call_tool
+
+        async def record(name, args):
+            if name == "search_restaurants":
+                seen.append(args)
+            return await original(name, args)
+
+        with patch.object(self, "call_tool", side_effect=record):
+            result = await self.flow.find("Picks for me", SearchFilters(), api_key="fixture")
+            for text in ("Find spicy vegetarian food under ₹272 within 30 minutes without peanuts.",
+                         "Show more", "Only show food within 15 minutes under ₹280 without peanuts."):
+                if not result.restaurants:
+                    result = await self.flow.find("Picks for me", SearchFilters(), api_key="fixture")
+                result = await self.flow.follow(text, turn=result.turn, **self.ctx)
+                if text != "Show more":
+                    self.assertIn("peanut", seen[-1]["avoid"])
+                if "15 minutes" in text:
+                    self.assertEqual(seen[-1]["max_eta_minutes"], 15)
+                else:
+                    self.assertEqual(seen[-1]["max_unit_paise"], 27199)
+                    self.assertEqual(seen[-1]["max_eta_minutes"], 30)
+                for row in result.restaurants:
+                    self.assertLessEqual(row["fastest_eta_minutes"], seen[-1]["max_eta_minutes"])
+                    self.assertLessEqual(row["min_price_paise"], seen[-1]["max_unit_paise"])
+
+    async def test_missing_named_branch_before_taste(self):
+        from backend.genie.planner import Dialogue
+        await self.start(self.cases[6], "show restaurants")
+        with patch("backend.genie.mcp_search.plan_search") as planner:
+            reply = await self.flow.find("Order from Spice House 7, no peanuts",
+                                         SearchFilters(), api_key="fixture", dialogue=Dialogue())
+            planner.assert_not_called()
+        self.assertTrue(reply.offer_alternatives)
+        self.assertIn("peanut", self.flow._alternative[0].avoid)
+
     async def test_picks_then_combined_limits(self):
         case = self.cases[6] | {"profile": dict(self.cases[6]["profile"], city="Bengaluru",
                                                 diet="veg", allergens=[], budget=500)}

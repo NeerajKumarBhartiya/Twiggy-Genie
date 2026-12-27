@@ -47,7 +47,12 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(name, "add_to_cart")
             self.assertEqual(args["expected_revision"], self.cart["revision"])
             self.writes.append(args)
-            if args["action"] == "swap":
+            if args["action"] == "clear":
+                items = {}
+            elif args["action"] == "remove":
+                items = self.cart["quantities"].copy()
+                del items[args["dish_id"]]
+            elif args["action"] == "swap":
                 items = {
                     args["replacement_id"]: self.cart["quantities"][args["dish_id"]]
                 }
@@ -314,6 +319,92 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         placed = await self.flow.follow("haan", turn=extra.turn, **self.ctx)
         self.assertEqual(placed.order_id, "demo")
         self.assertEqual(self.placements[-1]["extra_confirmation_id"], "private-extra")
+
+    async def test_cart_edits_invalidate_checkout(self):
+        for phrase in ("no", "Actually, make it 2 instead", "Yes, make it two"):
+            for extra in (False, True):
+                self.checkout_mock(200200)
+                view = await self.preview_cart()
+                if extra:
+                    view = await self.flow.follow("yes", turn=view.turn, **self.ctx)
+                edited = await self.flow.follow(phrase, turn=view.turn, **self.ctx)
+                if phrase == "no":
+                    edited = await self.flow.follow("Make it two", turn=edited.turn, **self.ctx)
+                self.assertEqual(edited.cart["quantities"], {"D0001": 2})
+                await self.flow.follow("yes", turn=view.turn, **self.ctx)
+                await self.flow.follow("yes", turn=edited.turn, **self.ctx)
+                self.assertEqual(len(self.placements), int(extra))
+
+    async def test_conditional_remove_at_extra_prompt(self):
+        self.checkout_mock(215300)
+        self.cart.update(quantities={"D0001": 7, "D0002": 1},
+                         names={"D0001": "Paneer Butter Masala", "D0002": "Gulab Jamun (Regular)"})
+        view = await self.preview_cart()
+        extra = await self.flow.follow("yes", turn=view.turn, **self.ctx)
+        reply = await self.flow.follow("Yes, but remove the Gulab Jamun first", turn=extra.turn, **self.ctx)
+        self.assertEqual(reply.cart["quantities"], {"D0001": 7})
+        self.assertEqual(self.writes[-1]["action"], "remove")
+        self.assertEqual(len(self.placements), 1)
+        self.assertIsNone(self.flow._checkout)
+
+    async def test_quantity_without_a_selected_dish_asks_once(self):
+        from backend.genie.quantity import cart_command
+        for text in ("make it two", "Make it 7", "set the quantity to three"):
+            for revision, permitted in ((None, False), (0, True)):
+                reply = await self.flow.cart_request(cart_command(text), revision, allow_edit=permitted)
+                self.assertTrue(reply.needs_search)
+                self.assertEqual(reply.message.count("?"), 1)
+                self.assertIsNone(reply.cart)
+                self.assertIsNone(reply.quote)
+        self.assertFalse(self.writes)
+
+    async def test_read_only_opener_cannot_modify_visible_cart(self):
+        from backend.genie.quantity import cart_command
+        self.cart.update(quantities={"D0001": 1})
+        for text in ("clear cart", "remove D0001", "make it two"):
+            await self.flow.cart_request(cart_command(text), 0, allow_edit=False)
+        self.assertFalse(self.writes)
+        self.assertEqual(self.cart["quantities"], {"D0001": 1})
+
+    async def test_fresh_cart_commands(self):
+        from backend.genie.quantity import cart_command
+        self.cart.update(quantities={"D0001": 7}, names={"D0001": "Paneer Butter Masala"},
+                         totals={"subtotal_paise": 200200})
+        for text in ("Show me my cart", "Show my cart", "View cart", "What's in my cart?",
+                     "My basket", "Cart summary", "How much is my cart?", "What have I added?",
+                     "Show selected items"):
+            view = await self.flow.cart_request(cart_command(text), None)
+            self.assertIn("Paneer Butter Masala", view.message)
+            self.assertIn("2002.00", view.message)
+        self.assertFalse(self.writes)
+        await self.flow.cart_request(cart_command("Make it two"), 0)
+        await self.flow.cart_request(cart_command("Remove all items from my cart"), 0)
+        self.assertEqual(len(self.writes), 1)
+        self.assertEqual(self.cart["quantities"], {"D0001": 2})
+        await self.flow.cart_request(cart_command("Remove all items from my cart"), 1)
+        self.assertFalse(self.cart["quantities"])
+
+    async def test_ambiguous_remove_cannot_guess(self):
+        from backend.genie.quantity import cart_command
+        self.cart.update(quantities={"D0001": 1, "D0002": 2},
+                         names={"D0001": "Paneer Butter Masala", "D0002": "Paneer Tikka"})
+        for text in ("Remove paneer", "Make it two", "Remove dessert"):
+            await self.flow.cart_request(cart_command(text), 0)
+        self.assertFalse(self.writes)
+        await self.flow.cart_request(cart_command("Remove Paneer Butter Masala from my cart"), 0)
+        self.assertEqual(self.cart["quantities"], {"D0002": 2})
+
+    async def test_tracking_after_new_search(self):
+        from backend.genie.quantity import tracking_request
+        placed = await self.placed()
+        for words in ("Track my last order", "Where is my order?", "Has my order arrived?",
+                      "When will my food arrive?", "Show delivery status", "Mera order kahan hai?"):
+            self.assertTrue(tracking_request(words))
+        self.assertFalse(tracking_request("track order and cancel"))
+        result = await self.flow.track_latest(placed.order_id)
+        self.assertEqual(result.status, "ACCEPTED")
+        self.assertIsNone((await self.flow.track_latest(None)).order_id)
+        self.assertEqual(self.calls, ["track_order"])
 
     async def test_checkout_concurrent(self):
         self.checkout_mock()

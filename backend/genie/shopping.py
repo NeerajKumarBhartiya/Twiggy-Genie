@@ -17,7 +17,7 @@ from backend.genie.conversation import Conversation
 from backend.genie.mcp_search import dish_request, explicit_exclusions, normalize_food, restaurant_request, search
 from backend.genie.planner import Clarification, PlanningError
 from backend.genie.recommendations import Preferences, asks_for_list, discovery_mode, mode_for, occasion, selected
-from backend.genie.quantity import edit_quantity, quantity, requested_units
+from backend.genie.quantity import cart_command, quantity, requested_units, tracking_request
 from backend.genie.selection import MenuFilters, _menu, _read, select_dish, shortlist
 from backend.genie.swap import choose_swap, swap_prompt
 from backend.genie.swap_planner import suggest_swap
@@ -95,6 +95,35 @@ def preference_fallback(words, language):
     return None
 
 
+def price_bound(words):
+    caps = []
+    words = re.sub(r"(?<=\d),(?=\d{3}\b)", "", words)
+    words = re.sub(r"₹?(\d+(?:\.\d{1,2})?) or less\b", r"up to ₹\1", words)
+    for op, amount in re.findall(
+        r"\b(under|below|less than|up to|maximum|max)\s*(?:₹|rs\.?|inr)?\s*"
+        r"(\d{1,7}(?:\.\d{1,2})?)(?!\d|[.,]\d|\s*(?:min|sec|hour|hr))", words
+    ):
+        whole, _, fraction = amount.partition(".")
+        value = int(whole) * 100 + int(fraction.ljust(2, "0"))
+        caps.append(max(0, value - int(op in {"under", "below", "less than"})))
+    return min(caps, default=None)
+
+
+def narrow_limits(words, filters, units):
+    changes = {}
+    cap = price_bound(words)
+    if cap is not None:
+        per_item = cap // units if re.search(r"\b(?:total|together|for all)\b", words) else cap
+        old = filters.max_unit_paise
+        changes["max_unit_paise"] = min(per_item, old) if old is not None else per_item
+    times = [int(v) for v in re.findall(r"\b(\d{1,4})\s*(?:mins?|minutes?)\b", words)]
+    if times:
+        if filters.max_eta_minutes is not None:
+            times.append(filters.max_eta_minutes)
+        changes["max_eta_minutes"] = min(times)
+    return changes, cap
+
+
 class Shopping:
     """Keep one instance per active chat. The caller owns the client lifetime."""
 
@@ -151,11 +180,27 @@ class Shopping:
         async with self._lock:
             self._reset()
             words = " ".join(text.casefold().split()).rstrip(".!?")
-            self._browse_cap = None
+            count = requested_units(words)
+            units = dialogue.units if dialogue and count == 1 else count
+            changes, self._browse_cap = narrow_limits(words, required, units or 1)
+            if changes:
+                required = required.model_copy(update=changes)
             target, _ = restaurant_request(text)
             if dialogue:
                 target = target or dialogue.restaurant
                 dialogue.restaurant = target
+            if (target and dialogue and explicit_exclusions(text) and not dialogue.history
+                    and re.match(r"^(?:please )?(?:order |get (?:me )?(?:something )?)?from ", words)):
+                checked = MenuFilters.model_validate(required.model_dump(exclude_unset=True))
+                checked.avoid = sorted(set(checked.avoid) | dialogue.exclusions | explicit_exclusions(text))
+                checked._skip_paneer = dialogue.skip_paneer
+                args = checked.model_dump(exclude_unset=True, exclude_none=True)
+                page = await _read(self._client, "search_restaurants", {**args, "limit": 100})
+                if not any(row["restaurant_name"].casefold() == target for row in page["items"]):
+                    self._named = True
+                    self._units = units or 1
+                    return self._ask_alternative(checked, "I couldn't find a match at that restaurant. "
+                                                 "Should I check other restaurants with the same filters?")
             hint = occasion(words)
             if hint or not (dialogue and (dialogue.history or dialogue.recovering)):
                 self.preferences.context = hint
@@ -166,7 +211,7 @@ class Shopping:
                     active = MenuFilters.model_validate(direct.model_dump(exclude_unset=True))
                     active._skip_paneer = dialogue.skip_paneer
                     active.avoid = sorted(set(active.avoid) | dialogue.exclusions)
-                    self._units = dialogue.units
+                    self._units = units or 1
                     return await self._dish_lookup(active)
             discovery = None if target else discovery_mode(words)
             if discovery and (not dialogue or (not dialogue.history and not dialogue.recovering)):
@@ -517,7 +562,8 @@ class Shopping:
             current_revision=cart.get("revision"),
         )
         if turn.decision is Decision.DECLINE:
-            return Reply(self._turn, "No order placed.")
+            self._revision = cart.get("revision")
+            return Reply(self._turn, "No order placed.", cart=cart)
         prompt = turn.claimed
         if prompt is None:
             return Reply(self._turn, "No order placed. Please review a fresh preview.")
@@ -612,6 +658,81 @@ class Shopping:
             next_change_at=state.get("next_change_at"),
         )
 
+    async def cart_request(self, command, displayed_revision, *, allow_edit=True):
+        async with self._lock:
+            self._reset()
+            if not allow_edit or displayed_revision is None:
+                # A quantity without a visible item needs clarification, never a write.
+                if command[0] == "set" and not command[1]:
+                    return Reply(self._turn, "Which dish should I look for first?", needs_search=True)
+                command = ("view", "", None)
+            return await self._cart_action(command, displayed_revision)
+
+    async def track_latest(self, oid, turn=None):
+        async with self._lock:
+            if turn is not None and turn != self._turn:
+                return Reply("", "Please return to the latest message.")
+            self._reset()
+            self._last_order = oid
+            return await self._order_update()
+
+    async def _cart_action(self, command, revision, menu=None):
+        action, target, count = command
+        if action != "view" and revision is None:
+            return Reply(self._turn, "Please review the latest cart before editing.")
+        cart = await _read(self._client, "view_cart", {})
+
+        def respond(message):
+            self._revision = cart["revision"]
+            self._menu = menu if cart["quantities"] else None
+            return Reply(self._turn, message, cart=cart)
+
+        items = cart["quantities"]
+        names = cart.get("names", {})
+        if not items:
+            if action == "set" and not target:
+                return Reply(self._turn, "Your cart is empty. Which dish would you like?", needs_search=True)
+            return respond("Your cart is empty.")
+        if action == "view":
+            labels = [f"{n} × {names.get(k, 'Dish')}" for k, n in items.items()]
+            total = (cart.get("totals") or {}).get("subtotal_paise")
+            subtotal = "" if total is None else f" · Subtotal ₹{total / 100:.2f}"
+            return respond("Your cart: " + ", ".join(labels) + subtotal)
+        if type(revision) is not int or revision != cart["revision"]:
+            return respond("Please review the latest cart before editing.")
+        args = {"expected_revision": revision}
+        expected = {}
+        message = "Cart cleared."
+        if action != "clear":
+            matches = [k for k in items if not target or k.casefold() == target or
+                       re.search(r"(?<!\w)" + re.escape(target) + r"(?!\w)", names.get(k, "").casefold())]
+            if len(matches) != 1:
+                return respond("Which dish should I change? Use the controls beside the dish in your cart.")
+            dish = matches[0]
+            args["dish_id"] = dish
+            expected = items.copy()
+            if action == "minus":
+                count = items[dish] - 1
+                action = "set" if count else "remove"
+            if action == "set":
+                if count == items[dish]:
+                    return respond(f"The quantity is already {count}.")
+                args["quantity"] = expected[dish] = count
+                message = f"Quantity updated to {count}."
+            else:
+                del expected[dish]
+                message = "Dish removed."
+        result = await _read(self._client, "add_to_cart", {**args, "action": action})
+        saved = result.get("cart") or {}
+        if (result.get("ok") is not True or saved.get("revision") != revision + 1
+                or saved.get("quantities") != expected):
+            cart = await _read(self._client, "view_cart", {})
+            return respond("Please review the latest cart before editing.")
+        cart = saved
+        if not expected:
+            self._cart_limits = CheckoutLimits()
+        return respond(message)
+
     async def follow(
         self,
         text,
@@ -622,6 +743,7 @@ class Shopping:
         api_key=None,
         transport=None,
         limits=None,
+        displayed_revision=None,
     ):
         """Consume a displayed choice once. Never retry a write after a timeout."""
         async with self._lock:
@@ -636,6 +758,21 @@ class Shopping:
             menu, swap = self._menu, self._swap
             self._reset()
             answer = " ".join(text.casefold().split()).rstrip(".!?।")
+            if tracking_request(answer):
+                return await self._order_update()
+            command = cart_command(text)
+            if command:
+                expected = pending[1].revision if pending else revision
+                if expected is None:
+                    expected = displayed_revision if displayed_revision is not None else shown.revision if shown else None
+                if displayed_revision is not None and expected != displayed_revision:
+                    expected = None
+                return await self._cart_action(command, expected, menu)
+            if answer == "checkout" and revision is None and not pending and displayed_revision is not None:
+                cart = await _read(self._client, "view_cart", {})
+                if cart.get("quantities") and not cart.get("blocked_reason"):
+                    return await self._preview(cart["revision"], limits or CheckoutLimits())
+                return Reply(self._turn, "Check your cart before checkout.", cart=cart)
             mode = mode_for(answer)
             if picker or shown or alternative:
                 if answer in {"nothing", "nothing else", "kuch nahi", "kuchh nahi"}:
@@ -646,20 +783,11 @@ class Shopping:
                 changes = {}
                 if avoid:
                     changes["avoid"] = sorted(avoid.union(current.avoid))
-                caps = []
-                for amount in re.findall(
-                    r"\b(?:under|below|less than)\s*(?:₹|rs\.?|inr)?\s*"
-                    r"(\d{1,7}(?:\.\d{1,2})?)(?!\d|[.,]\d|\s*(?:min|sec|hour|hr))", answer
-                ):
-                    whole, _, fraction = amount.partition(".")
-                    caps.append(max(0, int(whole) * 100 + int(fraction.ljust(2, "0")) - 1))
-                if caps:
-                    if self._browse_cap is not None:
-                        caps.append(self._browse_cap)
-                    self._browse_cap = min(caps)
-                    if current.max_unit_paise is not None:
-                        caps.append(current.max_unit_paise)
-                    changes["max_unit_paise"] = min(caps)
+                units = picker[3] if picker else shown.units if shown else alternative[2]
+                bounds, cap = narrow_limits(answer, current, units)
+                changes.update(bounds)
+                if cap is not None:
+                    self._browse_cap = cap if self._browse_cap is None else min(cap, self._browse_cap)
                 if re.search(r"\b(?:spicy|teekha|tikha)\b", answer) and not re.search(
                     r"\b(?:no|not|less|avoid|without)\s+(?:very |too )?spicy\b", answer
                 ):
@@ -842,12 +970,6 @@ class Shopping:
                 )
                 expected = shown.revision + 1
                 message = "Dish added."
-            elif revision is not None and quantity(text) is not None:
-                edit = await edit_quantity(self._client, text, shown_revision=revision)
-                if edit.status not in {"updated", "unchanged"}:
-                    return Reply(self._turn, edit.message)
-                expected = revision + int(edit.status == "updated")
-                message = edit.message
             elif revision is not None and menu:
                 restaurant, filters = menu
                 if api_key:

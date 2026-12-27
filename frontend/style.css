@@ -106,3 +106,6 @@ button {
 #voice svg {fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 #voice {flex:none;padding:7px}
 #compose .controls {flex-wrap:wrap}
+#keepTab {width:auto}
+.cart-actions {display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.cart-actions button {min-width:36px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 10px;color:var(--orange)}

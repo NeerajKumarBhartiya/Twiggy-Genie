@@ -37,7 +37,7 @@ const names=new Map();
 const welcome=$("welcome");
 const usual=$("usual"); // Keep the reference while the welcome panel is detached.
 // Chat language is per page. Short answers, dish names and button values inherit it.
-let language="en";
+let language="en", pinnedLanguage=false;
 function detectLanguage(text) {
   if(/[\u0900-\u0963]/.test(text)) language="hi";
   else if (/\b(aap|kitna|lagega|meetha|kuchh|namaste|namaskar|kya|rahe|kaisi|tum|mujhe|mujhko|pata|yaar|kharab|kam|mann|aaj|bhookh?|bhukh?|kuch|khaun|khana|chahiye|batao|dikhao|karo|kar do|wala|wali|bina|nahi|kaise|shukriya|dhanyavaad|rupaye|se kam|ke andar|teekha|tikha|hai)\b/i.test(text))
@@ -89,12 +89,18 @@ const phrases=new Map([
   ["Search is currently unavailable.",["अभी खोज उपलब्ध नहीं है।","Abhi search available nahi hai."]],
   ["Yes, cancel order",["हाँ, ऑर्डर रद्द करें","Haan, order cancel karein"]],
   ["Keep order",["ऑर्डर रखें","Order rakhein"]],
+  ["Cart cleared.",["कार्ट खाली कर दिया।","Cart khaali kar diya."]],
+  ["Your cart is empty.",["आपका कार्ट खाली है।","Aapka cart khaali hai."]],
+  ["Dish removed.",["डिश हटा दी।","Dish hata di."]],
+  ["Please review the latest cart before editing.",["पहले अपना कार्ट फिर से देख लें।","Pehle apna cart dobara dekh lein."]],
   ["Order cancelled.",["ऑर्डर रद्द हो गया।","Order cancel ho gaya."]],
   ["I did not send a cancellation request.",["रद्द करने का अनुरोध नहीं भेजा गया।","Cancel request nahi bheji gayi."]]
 ]);
 function translated(s) {
   if(language==="en") return s;
   const local=(hi,mix)=>tr(s,hi,mix);
+  if(s.startsWith("Your cart: ")) return s.replace("Your cart: ",local("आपका कार्ट: ","Aapka cart: "))
+    .replace("Subtotal ",local("उप-योग ", "Subtotal "));
   const times=s.match(/^(.+?)(?: Original delivery estimate: (\d+) min[.])?(?: Demo time remaining: (?:(\d+) min ?)?(?:(\d+) sec)?[.])?$/);
   if(times && times.slice(2).some(Boolean)) {
     const estimate=times[2]?local(" मूल अनुमान: "," Original estimate: ")+duration(Number(times[2])*60)+".":"";
@@ -255,7 +261,19 @@ function refresh() {
   for (const [id,n] of Object.entries(cart?.quantities||{})) {
     count+=n;
     const row=add(list,"div","","line");
-    add(row,"b",n+" × "+(names.get(id)||id));
+    const name=cart.names?.[id]||names.get(id)||"Dish";
+    add(row,"b",n+" × "+name);
+    const controls=add(row,"div","","cart-actions");
+    for(const [label,command,disabled] of [
+      ["−","set "+id+" to "+(n-1),n<=1],
+      ["+","set "+id+" to "+(n+1),n>=99],
+      ["Remove","remove "+id,false]
+    ]) {
+      const control=add(controls,"button",label);
+      control.disabled=busy||disabled;
+      control.setAttribute("aria-label",label+" "+name);
+      control.onclick=()=>send(command,true,label+" "+name);
+    }
   }
   if (!count) {
     const empty=add(list,"div","","empty");
@@ -263,11 +281,15 @@ function refresh() {
     add(empty,"b","Your cart is empty");
     add(empty,"p","Pick a dish in chat and it will appear here.");
   } else if (cart.blocked_reason) add(list,"p","Cart needs review. Check your preferences.");
-  else if (!ready && turn) add(list,"p","Use New search to return to cart review.");
+  if(count) {
+    const clear=add(add(list,"div","","cart-actions"),"button","Clear cart");
+    clear.disabled=busy;
+    clear.onclick=()=>send("clear cart",true);
+  }
   $("total").textContent=cart?.totals?money(cart.totals.subtotal_paise):count?"—":"₹0";
   $("count").textContent=count;
   $("items").textContent=count===1?"1 item":count+" items";
-  $("checkout").disabled=busy||(!ready && !!turn)||!count||!!cart.blocked_reason;
+  $("checkout").disabled=busy||!count||!!cart.blocked_reason;
   for(const id of ["text","reset","account","location","prefs","edit","cap","send","voice"]) $(id).disabled=busy;
 }
 let budgetFor="", fresh=true;
@@ -281,7 +303,10 @@ function reset() {
   $("text").value="";
   refresh();
 }
+const tabKey="twiggy.member";
 function forget(keepGuest=false) {
+  try {sessionStorage.removeItem(tabKey);} catch {}
+  pinnedLanguage=false;
   if(!keepGuest || member) {
     votes={}; limit=null; profile=defaults();
   }
@@ -525,7 +550,7 @@ async function* frames(res) {
 function weatherNote(data) {
   const note=add($("log"),"small","","weather-note");
   if(!Number.isFinite(data.celsius)) {
-    note.textContent=tr("Weather unavailable. Using time of day.",
+    note.textContent=tr("Live weather is temporarily unavailable. Using time of day and your preferences.",
       "मौसम उपलब्ध नहीं है। समय के अनुसार सुझाव।","Weather nahi mila. Samay ke hisaab se picks.");
     return;
   }
@@ -582,8 +607,8 @@ async function stream(res,trace) {
 }
 function search(text) {
   const filters={}, limits={};
-  const prices = /\b(?:under|below|less\s+than)\s*(₹|rs\.?|inr)?\s*([+-]?[\d.,]+)/gi;
-  const normalized=text.replace(/(\d[\d,.]*)\s*(?:रुपये|रुपए|rupaye)?\s*(?:से कम|के अंदर|तक|ke andar|tak)(?=\s|$|[.,!?।])/gi,"$1 se kam").replace(
+  const prices = /\b(?:under|below|less\s+than|up to|maximum|max)\s*(₹|rs\.?|inr)?\s*([+-]?[\d.,]+)/gi;
+  const normalized=text.replace(/₹?(\d+(?:\.\d{1,2})?) or less\b/gi,"up to ₹$1").replace(/(\d[\d,.]*)\s*(?:रुपये|रुपए|rupaye)?\s*(?:से कम|के अंदर|तक|ke andar|tak)(?=\s|$|[.,!?।])/gi,"$1 se kam").replace(
     /(?:₹|rs\.?|inr)?\s*([+-]?[\d.,]+)\s*(?:rupaye|rupees)?\s*se kam\b/gi,
     " under ₹$1"
   );
@@ -596,8 +621,9 @@ function search(text) {
     const [rs, fraction = ""] = raw.replaceAll(",", "").split(".");
     const paise = Number(rs) * 100 + Number(fraction.padEnd(2, "0"));
     if (paise < 2 || paise > 100000000) return null;
-    filters.max_unit_paise = Math.min(filters.max_unit_paise ?? paise, paise);
-    limits.max_total_paise = filters.max_unit_paise - 1;
+    const cap=paise-Number(/^(under|below|less)/i.test(m[0]));
+    filters.max_unit_paise = Math.min(filters.max_unit_paise ?? cap, cap);
+    limits.max_total_paise = filters.max_unit_paise;
   }
   const eta = text.match(/\b(\d+)\s*(?:mins?|minutes?)\b/i);
   if(limit) limits.max_total_paise=Math.min(limit,limits.max_total_paise??limit);
@@ -645,6 +671,10 @@ function opening(text) {
     return {message:"I can find food, edit your cart and track simulated orders. Try “spicy veg under ₹300”."};
   // Leave real selections, quantity changes and confirmations to the server.
   if(turn) return {query:text};
+  if(isCartEdit(words) || /\b(?:cart|basket|order status|track my|where is my order|delivery status|what have i added|show selected items)\b/.test(words)) {
+    budgetFor="";
+    return {query:text};
+  }
   if(budgetFor) {
     if(/^(cancel|stop|no|nahi|नहीं|रद्द|never mind|nevermind)$/.test(words)) {
       budgetFor="";
@@ -725,10 +755,32 @@ function localReply(text,result) {
   }
   $("log").scrollTop=$("log").scrollHeight;
 }
-async function send(value,internal=false) {
-  const text=value.trim();
+function isCartEdit(text) {
+  return /^(?:(?:yes|haan|actually|please),? )*(?:but )?(?:remove|clear|empty|delete|make (?:it|that)|set|(?:isko |ise )?(?:ek|do|teen|chaar|paanch|\d+) (?:kar do|kardo))\b/i.test(text);
+}
+function requestedLanguage(text) {
+  const pattern=/\b(?:(?:please )?(?:reply in|respond in|switch to|continue in|speak in) (english|hindi|hinglish)|(english|hindi|hinglish) (?:please|mein (?:batao|bolo)))\b/gi;
+  const matches=Array.from(text.matchAll(pattern));
+  if(!matches.length) return null;
+  const last=matches.at(-1);
+  const lang=({english:"en",hindi:"hi",hinglish:"mix"})[(last[1]||last[2]).toLowerCase()];
+  return {lang,rest:text.replace(pattern," ").replace(/^[\s.,!?:]+|[\s.,!?:]+$/g,"").trim()};
+}
+async function send(value,internal=false,display=null) {
+  let text=value.trim();
   if(!text||busy) return;
-  if(!internal) detectLanguage(text);
+  const change=internal?null:requestedLanguage(text);
+  if(change) {
+    language=change.lang;
+    pinnedLanguage=true;
+    if(!change.rest) {
+      localReply(text,{message:tr("I’ll reply in English.","अब मैं हिंदी में जवाब दूँगा।","Ab main Hinglish mein jawab dunga.")});
+      return;
+    }
+    // Do not reduce a qualified confirmation or edit to a bare command.
+    if(!turn && !/^(yes|haan|no|confirm|place order|remove|clear|empty|delete|make it|set )/i.test(change.rest))
+      text=change.rest;
+  } else if(!internal&&!pinnedLanguage) detectLanguage(text);
   const digits=text.replace(/[०-९]/g,d=>String(d.charCodeAt(0)-2406));
   const command=turn?chatCommand(digits):digits;
   const result=opening(command);
@@ -747,7 +799,7 @@ async function send(value,internal=false) {
   welcome.remove();
   document.querySelectorAll(".action").forEach(b=>b.disabled=true);
   $("text").value="";
-  say(internal?translated(text):text,"mine");
+  say(display||(internal?translated(text):value.trim()),"mine");
   const trace=add($("log"),"details");
   trace.open=true;
   add(trace,"summary","Working…");
@@ -760,6 +812,10 @@ async function send(value,internal=false) {
     else if (chatCommand(command).toLowerCase()==="checkout" && cart && Object.keys(cart.quantities).length) {
       body={chat,action:"resume",text:"checkout",limits:limit?{max_total_paise:limit}:{}};
     } else body=search(query);
+    if(Number.isSafeInteger(cart?.revision)) {
+      body.displayed_revision=cart.revision;
+      if(body.action==="search" && isCartEdit(command)) body.cart_edit=true;
+    }
     if(Object.keys(votes).length) body.votes=votes;
     body.stream_text=true;
     if(body.action==="search" && /^(picks for me|what should i eat now)[.!?]*$/i.test(body.text))
@@ -867,6 +923,10 @@ $("settings").onsubmit=async e=>{
         token=result.token;
         try {profile=await api("profile");member=true;readVotes();}
         catch(err) {forget();throw err;}
+        if($("keepTab").checked) {
+          try {sessionStorage.setItem(tabKey,token);} catch {}
+        }
+        $("keepTab").checked=false;
       }
     }
     $("modal").close();
@@ -1041,4 +1101,23 @@ $("merge").onclick=async()=>{
   }
 };
 const invitation=/^#group=([A-Za-z0-9_-]{32})$/.exec(location.hash);
+async function restoreMember() {
+  try {token=sessionStorage.getItem(tabKey)||"";} catch {return;}
+  if(!token) return;
+  busy=true;
+  refresh();
+  try {
+    profile=await api("profile");
+    member=true;
+    readVotes();
+    cart=await api("cart");
+  } catch {
+    forget();
+    say("Couldn’t restore this session. Please sign in again.");
+  } finally {
+    busy=false;
+    refresh();
+  }
+}
 if(invitation) void openGroup(false,invitation[1]);
+else void restoreMember();

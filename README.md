@@ -19,6 +19,10 @@ A customer can change “one paneer dish” to “make it two” without repeati
 
 Open the demo in a private browser window for a fresh guest cart. The first request can take a minute while Render wakes up. All orders are simulated. Use fictional details. For a programmatic test, follow [Connect an MCP client](#connect-an-mcp-client).
 
+Reload normally signs you out. On a private device you can opt in to keeping a member session in this tab. The browser stores the bearer token in sessionStorage, where same-origin scripts can read it. Sign out to revoke the session. Reload checks the profile and cart again and discards pending approvals. Guest sessions do not resume.
+
+Try “Show my cart”, “Make it two”, “Remove Gulab Jamun” or “Track my last order”. Review a fresh preview after an edit. “Under ₹272” caps matching dishes at ₹271.99. “Up to ₹272” includes ₹272.
+
 ## Try a conversation
 
 Create a test account in the web app with a unique email and password. Set your city, address, diet, allergens and budget. Sign out and sign back in with those credentials to test cart recovery. Each reviewer can create a separate account. There is no shared password.

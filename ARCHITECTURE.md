@@ -65,9 +65,9 @@ A cart stores quantities by dish ID. It resolves current prices when read. A pla
 
 | State | Storage decision |
 | --- | --- |
-| Account | A user has at most one profile. Saved allergens live in `profile_allergens`. Sessions use token digests. |
+| Account | A user has at most one profile. Saved allergens live in `profile_allergens`. Sessions use token digests. A member can opt into tab storage for the bearer token. Reload verifies the profile and reads the current cart, with no restored confirmation. Same-origin scripts can access tab storage, so the default is memory only. |
 | Catalogue | `dish_allergens` records the many-to-many relationship. `catalogue_versions` identifies the seeded dataset. |
-| Cart | One cart per user. The composite key `(user_id, dish_id)` permits only one line for each dish in that cart. |
+| Cart | One cart per user. Cart reads resolve names from the catalogue. Explicit edits consume the active turn before applying a revision-checked MCP change. A conditional confirmation cannot place an order. Tracking resolves the latest order ID for the authenticated user before calling the owner-checked tool. The composite key `(user_id, dish_id)` permits only one line for each dish in that cart. |
 | Checkout | One replaceable preview per account. Unique constraints on the confirmation digest and `(user_id, cart_revision)` protect order insertion. |
 | Conversation | The web worker keeps active shopping turns in memory. The schema also defines `genie_prompts` for prompt metadata. It does not restore a complete conversation after a restart. |
 | Access | The catalogue reader handles discovery. The commerce role has restricted catalogue reads and writes to commerce tables. Row policies scope carts, previews and orders to the current user. |

@@ -1,6 +1,6 @@
 """Transactional cart access for authenticated sessions."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.commerce import identity_store
 from backend.commerce.cart import (
@@ -21,6 +21,7 @@ class InvalidSession(Exception):
 class CartState(BaseModel):
     revision: int
     quantities: dict[str, int]
+    names: dict[str, str] = Field(default_factory=dict)
     totals: CartTotals | None
     blocked_reason: str | None
 
@@ -108,7 +109,14 @@ def cart_state(
                 updated_at=clock_timestamp() WHERE user_id=%s RETURNING revision""",
                 (uid,),
             ).fetchone()["revision"]
+        names = {}
+        if proposed:
+            names = {row["id"]: row["name"] for row in db.execute(
+                "SELECT id,name FROM catalogue.dishes WHERE id=ANY(%s::text[])",
+                (list(proposed),),
+            )}
         return CartState(
+            names=names,
             revision=revision,
             quantities=proposed,
             totals=totals,

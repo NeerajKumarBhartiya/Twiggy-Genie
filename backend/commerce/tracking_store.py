@@ -71,3 +71,16 @@ def recent_choices(token: str) -> list[tuple[str, str]]:
             (user["id"], STAGES[-1][0]),
         ).fetchall()
     return rank_choices(CheckoutQuote.model_validate(row["quote"]) for row in rows)
+
+
+def latest_order_id(token: str) -> str | None:
+    """Only resolve an identifier. The MCP tool still checks ownership and status."""
+    with store.db_connection() as db:
+        user = store.session_user(db, token)
+        if not user:
+            raise InvalidSession
+        row = db.execute(
+            """SELECT id FROM commerce.orders WHERE user_id=%s
+               ORDER BY placed_at DESC, id DESC LIMIT 1""", (user["id"],)
+        ).fetchone()
+        return str(row["id"]) if row else None

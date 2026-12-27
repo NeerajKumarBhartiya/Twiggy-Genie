@@ -121,3 +121,37 @@ def requested_units(words: str) -> int | None:
     if not counts:
         return 1
     return counts.pop() if len(counts) == 1 and 0 not in counts else None
+
+
+def tracking_request(text):
+    words = " ".join(text.casefold().split()).rstrip(".!?।")
+    return bool(re.fullmatch(
+        r"(?:please )?(?:track (?:my )?(?:(?:last|latest|current) )?order|where is my order|"
+        r"(?:show )?(?:my )?(?:delivery|order) status|has my order arrived|"
+        r"when will my (?:food|order) arrive|(?:mera )?order kaha[n]? hai|ऑर्डर कहाँ है)", words))
+
+
+def cart_command(text):
+    """Recognize a single cart operation, never turn a qualified yes into approval."""
+    words = " ".join(text.casefold().replace("’", "'").split()).rstrip(".!?।")
+    words = re.sub(r"^(?:(?:yes|haan|actually|please),? )+(?:but )?", "", words)
+    words = re.sub(r" (?:instead|first|please)$", "", words)
+    if re.fullmatch(
+        r"(?:(?:show(?: me)?|view|open|edit) )?(?:(?:my|the) )?(?:cart|basket)(?: summary)?|"
+        r"what(?:'s| is) in my (?:cart|basket)|how much is my cart|what have i added|"
+        r"show selected items|cart dikhao", words):
+        return "view", "", None
+    if re.fullmatch(r"(?:clear|empty) (?:(?:my|the) )?(?:cart|basket)|"
+                    r"remove (?:everything|all items)(?: from (?:my |the )?(?:cart|basket))?", words):
+        return "clear", "", None
+    if words in {"make it zero", "make it 0", "remove it"}:
+        return "remove", "", None
+    match = re.fullmatch(r"(?:remove|delete) (one )?(?:the )?(.+?)(?: from (?:my |the )?(?:cart|basket))?", words)
+    if match:
+        return ("minus" if match[1] else "remove"), match[2], None
+    match = re.fullmatch(r"set (d[0-9]{4}) to ([1-9][0-9]?)", words)
+    if match:
+        return "set", match[1], int(match[2])
+    count = quantity(words)
+    if count is not None:
+        return "set", "", count
