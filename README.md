@@ -157,9 +157,11 @@ An earlier live run stopped when the model sent null for optional numeric filter
 
 ## AI Usage Log
 
-AI assistance covered architecture alternatives, Python and JavaScript patches, debugging, regression cases, and documentation. Examples include the detached welcome-panel bug, retaining budget and allergen constraints, and testing stale group selections. I reviewed changes in Git and ran local checks during development. The private work log and credentials stay outside the repository.
+I built Twiggy Genie as a solo project. I used ChatGPT and Codex to compare architecture options, write and refine Python and JavaScript code, debug issues, design regression tests and improve the documentation.
 
-At runtime, Groq proposes search or replacement parameters and clarifying questions. Only validated operations reach commerce. Some short requests are handled locally. Model errors can still cause a clarification or a missed match.
+I chose which changes to ship, reviewed the diffs in Git, configured Neon and Render, ran the test suites and checked the live application. For example, I used AI to trace why Genie lost the menu context after a group basket import. I ran regression tests that checked whether Genie preserved the updated quantity and requested fresh confirmation after a swap.
+
+At runtime, Genie uses Groq to interpret requests, propose search filters and replacements, and ask clarifying questions. Genie handles some routine requests locally. The backend enforces dietary restrictions, allergen exclusions, cart validation and checkout confirmation in code. The model can still misunderstand a request or miss a suitable match.
 
 ### Repeated searches
 
