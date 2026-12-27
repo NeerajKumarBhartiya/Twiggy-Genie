@@ -22,6 +22,9 @@ def check(browser, width, height):
                           "allergens": ["dairy"], "veg_type": "veg", "spice_level": 0}],
               "counts": [0], "version": 0}
 
+    conflict = [True]
+    outage = [True]
+
     def respond(route):
         req = route.request
         url = urlsplit(req.url)
@@ -37,8 +40,8 @@ def check(browser, width, height):
             body = req.post_data_json
             if body["action"] == "create":
                 return route.fulfill(json={"code": "G"*32})
-            if body["action"] == "import" and body["version"] == 1:
-                return route.fulfill(json={"added": 1, "requested": 1})
+            if body["action"] == "import" and body["version"] == 2:
+                return route.fulfill(json={"added": 2, "requested": 2})
             errors.append("Unexpected host action")
             return route.abort()
         if path == "/api/genie/group/pick":
@@ -46,6 +49,12 @@ def check(browser, width, height):
             if body.get("code") != "G"*32:
                 errors.append("Missing invitation")
             if body["index"] == 0:
+                if conflict and conflict.pop():
+                    basket["version"] = basket["counts"][0] = 1
+                    return route.fulfill(status=409)
+                if body["version"] != basket["version"]:
+                    errors.append("Stale group retry")
+                    return route.fulfill(status=409)
                 basket["counts"][0] += 1
                 basket["version"] += 1
             return route.fulfill(json=basket)
@@ -57,6 +66,8 @@ def check(browser, width, height):
         if path == "/api/profile" and req.headers.get("authorization") == "Bearer offline-member":
             return route.fulfill(json={"city": "Bengaluru", "diet": "veg", "allergens": [], "budget": 500})
         if path == "/api/cart" and req.headers.get("authorization") == "Bearer offline-member":
+            if outage and outage.pop():
+                return route.fulfill(status=502)
             return route.fulfill(json={"revision": 7, "quantities": {"D0001": 2},
                                        "names": {"D0001": "Paneer Butter Masala"},
                                        "totals": {"subtotal_paise": 57200}})
@@ -139,6 +150,15 @@ def check(browser, width, height):
       }});
     """)
     page.goto("http://localhost/")
+    city = page.get_by_role("button", name="Change delivery city, currently Bengaluru")
+    expect(city).to_be_in_viewport()
+    city.click()
+    expect(page.locator("#cities")).to_be_focused()
+    page.keyboard.press("Escape")
+    page.locator("#demoInfo").click()
+    expect(page.locator("#demoDetails")).to_contain_text("No payment")
+    page.locator("#closeDemo").click()
+    expect(page.locator("#demoInfo")).to_be_focused()
     box = page.get_by_role("textbox", name="Message Genie")
     send = page.get_by_role("button", name="Send message")
     for text, expected in [
@@ -176,6 +196,11 @@ def check(browser, width, height):
         raise AssertionError(calls)
     if width <= 950:
         page.get_by_role("button", name="Show cart").click()
+        expect(page.locator("#close")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.locator("#bag")).to_be_focused()
+        expect(page.locator("#panel")).to_be_hidden()
+        page.locator("#bag").click()
         expect(page.get_by_text("Your cart is empty")).to_be_visible()
         page.get_by_role("button", name="Close cart").click()
     page.get_by_role("button", name="New search").click()
@@ -197,6 +222,7 @@ def check(browser, width, height):
         errors.append("Feedback sent an unexpected chat request")
     pick.click()
     expect(page.get_by_role("log")).to_contain_text("Kheer")
+    expect(page.locator(".dish-pick").last).to_contain_text("₹120")
     expect(send).to_be_enabled()
     page.get_by_role("button", name="Group basket", exact=True).click()
     expect(page.locator("#shareUrl")).to_have_value("http://localhost/#group=" + "G"*32)
@@ -206,12 +232,12 @@ def check(browser, width, height):
     expect(guest.locator("#merge")).to_be_hidden()
     expect(guest.locator("#picks")).to_contain_text("dairy")
     guest.locator("#picks button").click()
-    expect(guest.locator("#groupStatus")).to_contain_text("1 / 12")
+    expect(guest.locator("#groupStatus")).to_contain_text("Synced and added once. 2 / 12")
     guest.close()
     page.locator("#refreshGroup").click()
     expect(page.locator("#merge")).to_be_enabled()
     page.locator("#merge").click()
-    expect(page.get_by_role("log")).to_contain_text("1 of 1 servings added")
+    expect(page.get_by_role("log")).to_contain_text("2 of 2 servings added")
     expect(send).to_be_enabled()
     if calls.count("/api/genie/chat") != 3:
         errors.append("Unexpected chat call count")
@@ -260,6 +286,7 @@ def check(browser, width, height):
     page.reload()
     expect(page.locator("#user")).to_have_text("Account")
     expect(page.locator("#contents")).to_contain_text("2 × Paneer Butter Masala")
+    expect(page.locator("#budgetWarning")).to_contain_text("₹72 over your saved budget")
     expect(page.locator("#contents")).not_to_contain_text("D0001")
     expect(page.locator("#contents .cart-actions button")).to_have_count(4)
     expect(page.locator("#checkout")).to_be_enabled()

@@ -149,6 +149,7 @@ class Shopping:
         self._named = False
         self._missing = None
         self._units = 1
+        self._pending_units = None
         self._revision = None
         self._swap = None
         self._edit_saved = False
@@ -190,17 +191,33 @@ class Shopping:
             if dialogue:
                 target = target or dialogue.restaurant
                 dialogue.restaurant = target
-            if (target and dialogue and explicit_exclusions(text) and not dialogue.history
-                    and re.match(r"^(?:please )?(?:order |get (?:me )?(?:something )?)?from ", words)):
+            # Only bypass planning when every clause is understood. Branch names
+            # can contain dish names, e.g. Dosa Co 25 serves North Indian food.
+            branch = target and re.fullmatch(
+                r"(?:please )?(?:order |get (?:me )?(?:something )?|show (veg(?:etarian)?) dishes )?"
+                r"from " + re.escape(target) + r"((?:,? (?:(?:under|below) ₹?\d{1,6}|"
+                r"within \d{1,4} (?:minutes?|mins?)|(?:without|avoid|no) "
+                r"(?:peanuts?|dairy|milk|soy|eggs?)))+)", words)
+            if (branch and units and not (dialogue and (dialogue.history or dialogue.recovering))
+                    and (not branch[1] or required.diet in (None, "veg", "jain"))):
                 checked = MenuFilters.model_validate(required.model_dump(exclude_unset=True))
-                checked.avoid = sorted(set(checked.avoid) | dialogue.exclusions | explicit_exclusions(text))
-                checked._skip_paneer = dialogue.skip_paneer
+                if branch[1] and not checked.diet:
+                    checked.diet = "veg"
+                avoid = set(checked.avoid)
+                for clause in re.findall(r"(?:without|avoid|no) [a-z]+", branch[2]):
+                    avoid.update(explicit_exclusions(clause))
+                if dialogue:
+                    avoid.update(dialogue.exclusions)
+                    checked._skip_paneer = dialogue.skip_paneer
+                checked.avoid = sorted(avoid)
+                self._units = units
                 args = checked.model_dump(exclude_unset=True, exclude_none=True)
                 page = await _read(self._client, "search_restaurants", {**args, "limit": 100})
-                if not any(row["restaurant_name"].casefold() == target for row in page["items"]):
-                    self._named = True
-                    self._units = units or 1
-                    return self._ask_alternative(checked, "No matching menu at that restaurant in this city. The branch may be unavailable or the filters may rule out its dishes. "
+                matching = [r for r in page["items"] if r["restaurant_name"].casefold() == target]
+                if matching:
+                    return await self._offer(matching, checked)
+                self._named = True
+                return self._ask_alternative(checked, "No matching menu at that restaurant in this city. The branch may be unavailable or the filters may rule out its dishes. "
                                                  "Should I check other restaurants with the same filters?")
             hint = occasion(words)
             if hint or not (dialogue and (dialogue.history or dialogue.recovering)):
@@ -717,6 +734,10 @@ class Shopping:
             matches = [k for k in items if not target or k.casefold() == target or
                        re.search(r"(?<!\w)" + re.escape(target) + r"(?!\w)", names.get(k, "").casefold())]
             if len(matches) != 1:
+                if action == "set" and len(matches) > 1:
+                    self._pending_units = (count, tuple(matches), dict(names))
+                    choices = ", ".join(f"{i}. {names.get(k, 'Dish')}" for i, k in enumerate(matches, 1))
+                    return respond(f"Which dish should I change to {count}? " + choices)
                 return respond("Which dish should I change? Use the controls beside the dish in your cart.")
             dish = matches[0]
             args["dish_id"] = dish
@@ -766,6 +787,7 @@ class Shopping:
             picker, named = self._picker, self._named
             alternative = self._alternative
             missing = self._missing
+            quantity_choice = self._pending_units
             menu, swap = self._menu, self._swap
             self._reset()
             answer = " ".join(text.casefold().split()).rstrip(".!?।")
@@ -775,6 +797,21 @@ class Shopping:
             if tracking_request(answer):
                 return await self._order_update()
             command = cart_command(text)
+            if quantity_choice and not command:
+                count, keys, labels = quantity_choice
+                if answer in {"no", "cancel", "stop", "nahi", "नहीं"}:
+                    self._revision, self._menu = revision, menu
+                    return Reply(self._turn, "No changes made to your cart.")
+                ordinal = {"first": 1, "second": 2, "third": 3}
+                key = re.sub(r" (?:one|item|wala)$", "", answer)
+                pos = ordinal.get(key, int(key) if re.fullmatch(r"[1-9]\d?", key) else 0)
+                if 1 <= pos <= len(keys):
+                    command = ("set", keys[pos - 1].casefold(), count)
+                elif len(key) >= 3 and key not in YES:
+                    hits = [k for k in keys if re.search(r"(?<!\w)" + re.escape(key) + r"(?!\w)",
+                                                       labels.get(k, "").casefold())]
+                    if len(hits) == 1:
+                        command = ("set", hits[0].casefold(), count)
             if command:
                 expected = pending[1].revision if pending else revision
                 if expected is None:

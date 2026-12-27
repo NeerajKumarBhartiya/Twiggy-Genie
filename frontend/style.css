@@ -109,3 +109,71 @@ button {
 #keepTab {width:auto}
 .cart-actions {display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .cart-actions button {min-width:36px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 10px;color:var(--orange)}
+
+#budgetWarning{color:#81320b;background:#fff1dd;border-left:3px solid #be470e;padding:7px 10px;margin:6px 0 10px;font-size:14px;line-height:1.4}
+button:focus-visible,a:focus-visible{outline:3px solid #075f78;outline-offset:2px}
+@media(max-width:950px){
+  #panel.open{overflow:auto;overscroll-behavior:contain}
+  #panel.open #contents{min-height:112px}
+  #panel.open #close,.cart-actions button{min-width:40px;min-height:40px}
+}
+
+/* Warm surfaces and high-contrast controls */
+:root{--ink:#202e2b;--muted:#626962;--paper:#f8f7f2;--line:#e6e5df;--orange:#b53e15}
+body{background:radial-gradient(ellipse at top left,#fff2df,transparent 54%),var(--paper)}
+.room,aside,dialog{box-shadow:0 8px 28px #2c372d09,0 2px 5px #2c372d05}
+.mark{background:linear-gradient(145deg,#f76b34,#bc3914);box-shadow:0 3px 7px #a8351424}
+#location{gap:9px;border-radius:14px;min-height:40px}
+.destination{display:grid;text-align:left;line-height:1.3}
+.destination small{font-size:11px;font-weight:500}
+#location .chevron{display:block;width:13px;height:13px;color:var(--muted);flex:none}
+#account{background:#fffaf5;border-color:#ebded2}
+#reset{color:var(--orange);background:#fff6ee;border-radius:24px;padding:8px 12px}
+.hero{background:radial-gradient(circle at 81% 46%,#fff5d5 0 18%,transparent 18.3%),linear-gradient(110deg,#fff4e1,#ffdeb4);box-shadow:inset 0 0 0 1px #ba621513}
+.hero img{filter:drop-shadow(0 7px 6px #83300913)}
+.hero h1{color:#243e34}
+.ideas button{background:#fff;box-shadow:0 2px 5px #37210a06;min-width:0}
+.tile{display:grid;place-items:center;background:#ffebdf;color:#b73514;border-radius:12px;width:36px;height:36px;flex:none}
+.tile svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;width:22px;height:22px}
+.ideas button:nth-child(2) .tile{background:#e7f4e9;color:#206342}
+.ideas button:nth-child(3) .tile{background:#fae6ed;color:#973854}
+.pick-ideas button{border-color:var(--line);color:#43524c}
+.pick-ideas button:first-child{background:#eaf5ec;color:#21573d;border-color:#cee7d3}
+#compose{box-shadow:0 4px 14px #2b302609;border-color:#d8dbd4}
+#compose:focus-within{border-color:#d36639;box-shadow:0 0 0 3px #fce8da}
+#send,.primary:not(:disabled){background:#bc4117;color:white}
+#send:hover:not(:disabled),.primary:hover:not(:disabled){background:#993411;color:white}
+.primary:disabled{color:#666960;background:#eeeee9}
+.note{margin:0 auto;font-weight:400;color:var(--muted);border-radius:8px;gap:6px;line-height:1.4}
+.note span:first-child{font-weight:650;color:#475e52}
+.note span:first-child::after{content:" ·"}
+.profile{background:#fbfbf8}
+.empty svg{box-shadow:0 0 0 7px #fff8ef;color:var(--orange)}
+.bubble:not(.mine){background:#f1f5f2}
+.venue{max-width:540px;border:1px solid var(--line);border-radius:17px;padding:10px 12px;background:#fff}
+.venue .venue-pick{border:0;padding:5px;justify-content:start;color:var(--ink)}
+.venue-pick strong{font-size:16px}
+#log .dish-pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;width:min(100%,540px);margin:9px 0;padding:14px;text-align:left;color:var(--ink);border-color:#dedfd7;overflow-wrap:anywhere}
+.dish-pick b{color:var(--orange)}
+.dish-pick small{grid-column:1/-1}
+#log .dish-pick:hover:not(:disabled),.ideas button:hover:not(:disabled){background:#fff8ef;border-color:#e7a67c}
+@media(max-width:580px){
+  #location{gap:4px;padding:4px}
+  .destination small{display:none}
+  #location .chevron{width:10px;height:10px}
+  .tile{width:30px;height:30px;border-radius:9px}
+  .tile svg{width:19px;height:19px}
+  .note{font-size:11px;padding:7px 0;gap:4px}
+  #compose textarea{font-size:16px}
+  .venue{padding:7px}
+  #log .dish-pick{padding:11px}
+}
+@media(max-width:370px){
+  .destination{min-width:0}
+  .hero{background:linear-gradient(110deg,#fff4e1,#ffdeb4)}
+  .ideas button{gap:6px;padding:7px}
+  .ideas small{flex:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  .ideas button,.dish-pick,#send{transition:background-color .15s,border-color .15s,box-shadow .15s}
+}

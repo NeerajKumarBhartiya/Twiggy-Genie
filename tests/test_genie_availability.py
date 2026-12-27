@@ -286,6 +286,29 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
                     self.assertLessEqual(row["fastest_eta_minutes"], seen[-1]["max_eta_minutes"])
                     self.assertLessEqual(row["min_price_paise"], seen[-1]["max_unit_paise"])
 
+    async def test_named_branch_with_limits(self):
+        from backend.genie.planner import Dialogue
+        case = self.cases[6] | {"profile": dict(self.cases[6]["profile"], city="Bengaluru",
+                                                diet="veg", allergens=[], budget=500)}
+        await self.start(case, "show restaurants")
+        for extra in ("without peanuts", "under ₹420", "within 23 minutes",
+                      "under ₹420 within 23 minutes without peanuts", "veg"):
+            query = ("Show vegetarian dishes from Dosa Co 25 without peanuts" if extra == "veg"
+                     else "Order from Dosa Co 25 " + extra)
+            with patch("backend.genie.mcp_search.plan_search") as planner:
+                out = await self.flow.find(query,
+                                           SearchFilters(), api_key="fixture", dialogue=Dialogue())
+                planner.assert_not_called()
+            self.assertTrue(out.options)
+            for dish in self.flow.share_items:
+                self.assertEqual(dish["restaurant_name"], "Dosa Co 25")
+                if "without" in query:
+                    self.assertNotIn("peanut", dish["allergens"])
+                if "under" in query:
+                    self.assertLess(dish["price_paise"], 42000)
+            if "within" in query:
+                self.assertTrue(all(row["eta_minutes"] <= 23 for row in out.options))
+
     async def test_missing_named_branch_before_taste(self):
         from backend.genie.planner import Dialogue
         await self.start(self.cases[6], "show restaurants")
@@ -609,6 +632,21 @@ class NamedLookupTests(unittest.IsolatedAsyncioTestCase):
 
 
 class WeatherTests(unittest.IsolatedAsyncioTestCase):
+    async def test_concurrent_weather(self):
+        import asyncio
+        from backend.genie import recommendations as rec
+        async def lookup(*args, **kwargs):
+            await asyncio.sleep(0)
+            response = Mock()
+            response.json.return_value = {"current": {"temperature_2m": 23, "precipitation": 2}}
+            return response
+        with (patch.object(rec, "_weather_cache", {}), patch.object(rec, "_weather_lock", asyncio.Lock()),
+              patch("httpx.AsyncClient.get", side_effect=lookup) as get):
+            a, b = await asyncio.gather(rec.city_weather("Delhi"), rec.city_weather("Delhi"))
+            self.assertEqual(a["hint"], "rain")
+            self.assertEqual(a, b)
+            get.assert_awaited_once()
+
     async def test_cached_city_conditions(self):
         from unittest.mock import patch, Mock
         from backend.genie.recommendations import city_weather

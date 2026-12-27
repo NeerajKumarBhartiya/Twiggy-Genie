@@ -12,9 +12,13 @@
 <body>
 <header><nav>
 <a href="/" id="logo"><span class="mark">✦</span>Twiggy <i>Genie</i></a>
-<button id="location"><span data-icon="pin"></span><span id="city">Bengaluru</span>⌄</button>
+<button id="location" aria-haspopup="dialog" aria-controls="modal">
+<span data-icon="pin" aria-hidden="true"></span>
+<span class="destination"><small>Delivering to</small><strong id="city">Bengaluru</strong></span>
+<svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
 <button id="account"><span data-icon="user"></span><span id="user">Sign in</span></button>
-<button id="bag" aria-label="Show cart"><span data-icon="bag"></span><b id="count">0</b></button>
+<button id="bag" aria-expanded="false" aria-controls="panel" aria-label="Show cart"><span data-icon="bag"></span><b id="count">0</b></button>
 </nav></header>
 <main>
 <section class="room">
@@ -23,12 +27,12 @@
 <div id="welcome">
 <div class="hero"><div class="eyebrow">YOUR FOOD ASSISTANT</div>
 <h1>What are you<br>craving <em>today?</em></h1>
-<p>Tell me your mood, budget or delivery time.</p>
+<p>Tell me your budget, delivery time or dietary needs.</p>
 <img src="/ui/bowl.svg" alt="" width="295" height="235"></div>
-<div class="sub">Try a suggestion</div><div class="ideas">
-<button data-idea="Find spicy vegetarian dishes under ₹300"><span class="tile">🌶️</span>Spicy &amp; veg<small>Under ₹300</small></button>
-<button data-idea="Show me biryani within 30 minutes"><span class="tile">🍲</span>Biryani in a hurry<small>Within 30 min</small></button>
-<button data-idea="Kuch meetha dikhao, chocolate cake under ₹250"><span class="tile">🍰</span>Kuch meetha<small>Under ₹250</small></button>
+<div class="sub">Start with a craving</div><div class="ideas">
+<button data-idea="Find spicy vegetarian dishes under ₹300"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19c8-2 6-11 11-12 3-1 5 1 4 4-2 6-8 10-15 8ZM15 7l4 4m-2-5c1-3 3-3 4-3"/></svg></span>Spicy &amp; veg<small>Under ₹300</small></button>
+<button data-idea="Show me biryani within 30 minutes"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h18c-1 5-4 7-9 7s-8-2-9-7ZM9 21h6M5 12c0-5 14-5 14 0M8 6V4m4 2V3m4 3V4"/></svg></span>Biryani in a hurry<small>Within 30 min</small></button>
+<button data-idea="Kuch meetha dikhao, chocolate cake under ₹250"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18v-7l12-5 4 5v7ZM4 11h16M4 15h16M13 7V4"/></svg></span>Kuch meetha<small>Under ₹250</small></button>
 </div>
 <div class="pick-ideas">
 <button data-idea="Picks for me">Picks for me</button>
@@ -42,22 +46,28 @@
 <button type="button" id="usual" hidden>My usual · Check today’s menu →</button>
 </div>
 </div>
-<form id="compose"><textarea id="text" rows="2" maxlength="500" required aria-label="Message Genie" placeholder="Ask Genie for a dish, or describe your cravings…"></textarea>
+<form id="compose"><textarea id="text" rows="2" maxlength="500" required aria-label="Message Genie" placeholder="Ask for a dish or tell me what you’re craving…"></textarea>
 <div class="controls"><button type="button" id="prefs"><span data-icon="tune"></span><span id="diet">Vegetarian</span></button>
 <button type="button" id="cap">₹ Set limit</button>
 <button type="button" id="voice" aria-label="Voice options" title="Voice options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button>
 <button id="send" aria-label="Send message"><span data-icon="arrow"></span></button></div></form>
-<small class="note">Simulated orders · Chat messages may be sent to Groq</small>
+<button class="note" id="demoInfo" aria-haspopup="dialog" aria-controls="demoDetails"><span>Demo orders</span> Chats may be sent to Groq <span aria-hidden="true">ⓘ</span></button>
 </section>
-<aside id="panel">
+<aside id="panel" aria-label="Your cart">
 <div class="bar"><strong><span data-icon="bag"></span>Your cart</strong><small id="items">0 items</small><button id="close" aria-label="Close cart">×</button></div>
 <div id="contents"></div>
 <div class="foot"><div class="sum">Subtotal <b id="total">₹0</b></div>
+<div id="budgetWarning" role="status" hidden></div>
 <button class="primary" id="checkout" disabled>Review order <span data-icon="arrow"></span></button></div>
 <div class="profile"><b>Food preferences</b><button id="edit">Edit</button><p id="summary"></p></div>
 </aside>
 </main>
-<dialog id="modal"><form id="settings">
+<dialog class="extra" id="demoDetails" aria-labelledby="demoTitle">
+<div class="bar"><strong id="demoTitle">About this demo</strong><button id="closeDemo">Close</button></div>
+<p>Orders are simulated. No payment is taken and no food is delivered.</p>
+<p>Genie may send your messages to Groq to understand food requests. Please use fictional details and keep private information out of chat.</p>
+</dialog>
+<dialog id="modal" aria-labelledby="title"><form id="settings">
 <div class="bar"><strong id="title">Your preferences</strong><button type="button" id="dismiss" aria-label="Close">×</button></div>
 <div id="credentials"><label>Email<input id="email" type="email" autocomplete="username"></label>
 <label>Password<input id="password" type="password" maxlength="128" autocomplete="current-password"></label>

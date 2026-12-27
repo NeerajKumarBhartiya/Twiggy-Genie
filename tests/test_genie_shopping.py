@@ -57,7 +57,8 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
                     args["replacement_id"]: self.cart["quantities"][args["dish_id"]]
                 }
             else:
-                items = {args["dish_id"]: args["quantity"]}
+                items = self.cart["quantities"].copy()
+                items[args["dish_id"]] = args["quantity"]
             self.cart = {"revision": self.cart["revision"] + 1, "quantities": items}
             data = {"ok": True, "cart": self.cart}
         return Mock(structured_content=data, model_dump=Mock(return_value={}))
@@ -410,6 +411,19 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
             stale = await self.flow.follow("yes", turn=reply.turn, **self.ctx)
             self.assertIn("No active confirmation", stale.message)
             self.assertFalse(self.placements)
+
+    async def test_quantity_question_bound_to_cart(self):
+        for answer in ("Paneer Butter Masala", "second one", "paneer wala", "Make Paneer Butter Masala two"):
+            self.cart.update(quantities={"D0001": 1, "D0002": 1},
+                             names={"D0001": "Masala Dosa", "D0002": "Paneer Butter Masala"})
+            ask = await self.flow.cart_request(("set", "", 2), self.cart["revision"])
+            self.assertIn("Which dish", ask.message)
+            result = await self.flow.follow(answer, turn=ask.turn, **self.ctx)
+            self.assertEqual(result.cart["quantities"], {"D0001": 1, "D0002": 2})
+        ask = await self.flow.cart_request(("set", "", 3), self.cart["revision"])
+        self.cart["revision"] += 1
+        await self.flow.follow("first one", turn=ask.turn, **self.ctx)
+        self.assertEqual(len(self.writes), 4)
 
     async def test_fresh_cart_commands(self):
         from backend.genie.quantity import cart_command

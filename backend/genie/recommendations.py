@@ -50,8 +50,21 @@ async def city_weather(city):
     saved, retry, cached = _weather_cache.get(city, (0, 0, {}))
     if cached and now - saved < 900:
         return cached
-    if now < max(_retry_at, retry) or _weather_lock.locked():
+    if now < max(_retry_at, retry):
         return _recent(saved, cached)
+    if _weather_lock.locked():
+        # Briefly share an in-flight lookup instead of dropping simultaneous requests.
+        try:
+            async with asyncio.timeout(0.8), _weather_lock:
+                pass
+        except TimeoutError:
+            return _recent(saved, cached)
+        saved, retry, cached = _weather_cache.get(city, (0, 0, {}))
+        now = monotonic()
+        if cached and now - saved < 900:
+            return cached
+        if now < max(_retry_at, retry) or _weather_lock.locked():
+            return _recent(saved, cached)
     async with _weather_lock:
         lat, lon = _CENTRES[city]
         try:

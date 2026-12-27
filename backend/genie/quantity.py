@@ -153,6 +153,10 @@ def cart_command(text):
     if match:
         return "set", match[1], int(match[2])
     number = r"([1-9][0-9]?|" + "|".join(WORDS) + r")"
+    named = re.fullmatch(r"make (?:the )?(.+?) (?:to )?" + number, words)
+    if named and named[1] not in {"it", "that"}:
+        name, value = named.groups()
+        return "set", name, int(value) if value.isdigit() else WORDS.index(value) + 1
     edit = re.fullmatch(
         r"(?:change|update|set|reduce|increase) (?:the )?(?:quantity of )?(.+?)"
         r"(?: quantity)? to " + number + r"(?: servings?| portions?)?", words)

@@ -51,6 +51,12 @@ Create a test account in the web app with a unique email and password. Set your 
 | Voice | Open the microphone menu, choose a language, then dictate or read a reply | Browser support and permission are required. Speech may be processed online. Review the transcript and press Send yourself. |
 | Group orders | Open a dish shortlist, select Group basket and copy the private link | Friends can add servings to a temporary draft. Only the host can import picks and approve checkout. |
 
+### Recovery and cart edits
+
+- With several items, try “Make it two” and answer with the dish name or “second one”. An intervening cart revision invalidates the edit. The budget warning compares the subtotal before fees. Review the final quote before confirming.
+- If two guests add at once, a rejected version conflict triggers one refresh and at most one retry. Check the draft before repeating an interrupted request. Host imports and checkout are never retried automatically.
+- A signed-in tab can reconnect to the last tracked order on reload. The server checks ownership again. Temporary gateway errors on account and cart reads get one retry. If the homepage itself returns 502, check Render events and the health endpoint before submitting.
+
 ### Test a group order with two browsers
 
 1. Share the link only with participants. Anyone with it can view the displayed menu and add up to 12 total servings across the group. Guests should check their own allergen requirements. The menu uses the host’s profile.

@@ -72,13 +72,18 @@ def verify(url, evaluator=False, simulate=False):
         req = Request(base + path, data=data, headers=headers or {})
         if data is not None:
             req.add_header("Content-Type", "application/json")
-        try:
-            response = opener.open(req, timeout=90)
-        except HTTPError as exc:
-            response = exc
-        with response:
-            require(response.status == expected, f"{path} HTTP {response.status}")
-            return response.read()
+        for attempt in range(3):
+            try:
+                response = opener.open(req, timeout=90)
+            except HTTPError as exc:
+                response = exc
+            with response:
+                if data is None and response.status in (502, 503, 504) and attempt < 2:
+                    print(f"Temporary HTTP {response.status} on {path}. Retrying read.")
+                else:
+                    require(response.status == expected, f"{path} HTTP {response.status}")
+                    return response.read()
+            time.sleep(2 ** attempt)
 
     for attempt in range(30):
         try:
