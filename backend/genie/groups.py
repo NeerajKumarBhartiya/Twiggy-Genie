@@ -75,6 +75,8 @@ async def transfer(shop, client, draft, limits):
             break
         revision += 1
         added += count
+        # Keep only the trusted menu and its revision, never the invitation.
+        shop._group_menu = (revision, (shown.restaurant, shown.filters))
     return {"added": added, "requested": sum(draft.counts)}
 
 

@@ -143,6 +143,9 @@ async def _run(state, body, key, token, port):
                     state.dialogue = None
                     oid = await run_in_threadpool(latest_order_id, token)
                     return await state.shopping.track_latest(oid, body.turn)
+                if body.action == "search" and state.shopping.group_swap_requested(body.text):
+                    state.dialogue = None
+                    return await state.shopping.group_swap(body.text, body.displayed_revision)
                 if body.action == "search" and (command := cart_command(words)):
                     state.dialogue = None
                     return await state.shopping.cart_request(

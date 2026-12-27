@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException
 
 from backend.commerce.preview import CheckoutLimits
 from backend.commerce.search import SearchFilters
+from backend.genie.quantity import cart_command
 from backend.genie.groups import install_groups
 from backend.genie.recommendations import discovery_mode, occasion
 from backend.genie.shopping import Shopping
@@ -61,12 +62,29 @@ class GroupTests(unittest.IsolatedAsyncioTestCase):
         elif name == "get_menu":
             self.assertEqual(args["avoid"], ["egg"])
             data = {"items": self.menu}
+        elif name == "preview_order":
+            self.assertEqual(args, {"max_total_paise": 50000, "max_eta_minutes": 35})
+            total = sum(self.cart["quantities"].values()) * 10000
+            data = dict(status="PREVIEW", confirmation_id="private-preview",
+                        expires_at="2099-01-01T00:00:00Z",
+                        quote=dict(revision=self.cart["revision"], limits=args,
+                                   deliveries=[], eta_minutes=20,
+                                   totals=dict(subtotal_paise=total, total_paise=total,
+                                               fees_paise=0, over_budget=False,
+                                               requires_extra_confirmation=False)))
         else:
             self.assertEqual(name, "add_to_cart")
             self.assertEqual(args["expected_revision"], self.cart["revision"])
             data = {"ok": args["dish_id"] != self.reject}
             if data["ok"]:
-                self.cart["quantities"][args["dish_id"]] = args["quantity"]
+                items = self.cart["quantities"].copy()
+                if args["action"] == "swap":
+                    items[args["replacement_id"]] = items.pop(args["dish_id"])
+                else:
+                    items[args["dish_id"]] = args["quantity"]
+                self.cart = dict(self.cart, quantities=items,
+                                 names={r["id"]: r["name"] for r in self.menu if r["id"] in items})
+                data["cart"] = self.cart
                 self.cart["revision"] += 1
         return Mock(structured_content=data, model_dump=Mock(return_value={}))
 
@@ -138,3 +156,52 @@ class GroupTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(occasion(word), value)
             self.assertEqual(discovery_mode(word), "more")
         self.assertIsNone(discovery_mode("rainy day no dairy"))
+
+    async def imported(self):
+        self.menu[0].update(name="Dal Makhani")
+        self.menu[1].update(name="Paneer Butter Masala", spice_level=4)
+        self.menu.append(dict(self.menu[0], id="D0003", name="Jeera Rice"))
+        await self.pick(index=0)
+        await self.pick(index=1, version=1)
+        self.assertEqual((await self.manage("import", 2)).json()["added"], 2)
+        self.ctx = dict(session_key=b"owner", chat=self.host["chat"])
+        return self.state.shopping
+
+    async def test_import_quantity_then_milder_swap(self):
+        shop = await self.imported()
+        ask = await shop.cart_request(cart_command("Make it two"), 2)
+        self.assertIn("Which dish", ask.message)
+        changed = await shop.follow("Paneer Butter Masala", turn=ask.turn, **self.ctx)
+        self.assertEqual(changed.cart["quantities"], {"D0001": 1, "D0002": 2})
+        offer = await shop.follow("Swap the paneer for something less spicy",
+                                  turn=changed.turn, displayed_revision=3, **self.ctx)
+        self.assertEqual([r["id"] for r in offer.options], ["D0003"])
+        self.assertEqual(self.calls.count("add_to_cart"), 3)
+        result = await shop.follow("first", turn=offer.turn, **self.ctx)
+        self.assertEqual(result.cart["quantities"], {"D0001": 1, "D0003": 2})
+        self.assertEqual(result.quote["revision"], 4)
+        await shop.follow("first", turn=offer.turn, **self.ctx)
+        self.assertEqual(self.calls.count("add_to_cart"), 4)
+        self.assertNotIn("place_order", self.calls)
+
+    async def test_group_swap_rechecks_revision_and_menu(self):
+        shop = await self.imported()
+        text = "Make paneer milder"
+        self.assertTrue(shop.group_swap_requested(text))
+        self.assertFalse(shop.group_swap_requested("Don't make paneer milder"))
+        self.assertFalse((await shop.group_swap(text, 1)).options)
+        offer = await shop.group_swap(text, 2)
+        self.assertTrue(offer.options)
+        self.menu[-1]["spice_level"] = 5
+        await shop.follow("first", turn=offer.turn, **self.ctx)
+        self.assertEqual(self.calls.count("add_to_cart"), 2)
+
+    async def test_group_swap_replaces_checkout_turn(self):
+        shop = await self.imported()
+        preview = await shop.resume_checkout(CheckoutLimits())
+        offer = await shop.follow("Make paneer milder", turn=preview.turn, **self.ctx)
+        self.assertTrue(offer.options)
+        await shop.follow("yes", turn=preview.turn, **self.ctx)
+        await shop.follow("no", turn=offer.turn, **self.ctx)
+        self.assertNotIn("place_order", self.calls)
+        self.assertEqual(self.calls.count("add_to_cart"), 2)

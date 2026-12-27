@@ -19,7 +19,7 @@ from backend.genie.planner import Clarification, PlanningError
 from backend.genie.recommendations import Preferences, asks_for_list, discovery_mode, mode_for, occasion, selected
 from backend.genie.quantity import cart_command, quantity, requested_units, tracking_request
 from backend.genie.selection import MenuFilters, _menu, _read, select_dish, shortlist
-from backend.genie.swap import choose_swap, swap_prompt
+from backend.genie.swap import choose_swap, is_milder_request, swap_prompt
 from backend.genie.swap_planner import suggest_swap
 
 
@@ -138,6 +138,7 @@ class Shopping:
         self._cart_limits = CheckoutLimits()
         self._browse_cap = None
         self.preferences = Preferences()
+        self._group_menu = None
         self._last_order = None
         self._reset()
 
@@ -705,6 +706,27 @@ class Shopping:
             next_change_at=state.get("next_change_at"),
         )
 
+    def group_swap_requested(self, text):
+        return self._group_menu is not None and is_milder_request(text)
+
+    async def group_swap(self, text, displayed_revision):
+        async with self._lock:
+            self._reset()
+            return await self._group_offer(text, displayed_revision)
+
+    async def _group_offer(self, text, revision):
+        # swap_prompt reads view_cart and the current profile-filtered MCP menu.
+        expected, menu = self._group_menu
+        if revision == expected:
+            offer, rows, question = await swap_prompt(
+                self._client, *menu, text, **self._context()
+            )
+            if offer is None or offer.revision == expected:
+                self._revision, self._menu, self._swap = expected, menu, offer
+                return Reply(self._turn, question, _options(rows))
+        return Reply(self._turn, "Your cart changed. Please review it again.",
+                     cart=await _read(self._client, "view_cart", {}))
+
     async def cart_request(self, command, displayed_revision, *, allow_edit=True):
         async with self._lock:
             self._reset()
@@ -790,6 +812,8 @@ class Shopping:
             return respond("Please review the latest cart before editing.")
         cart = saved
         self._edit_saved = True
+        if self._group_menu and self._group_menu[0] == revision:
+            self._group_menu = (saved["revision"], self._group_menu[1]) if expected else None
         if not expected:
             self._cart_limits = CheckoutLimits()
         return respond(message)
@@ -1005,6 +1029,13 @@ class Shopping:
                 "mera order cancel karo",
             }:
                 return await self._order_update(ask=True)
+            if self.group_swap_requested(text):
+                expected = pending[1].revision if pending else revision
+                if displayed_revision is not None and expected != displayed_revision:
+                    expected = None
+                if pending:
+                    self._cart_limits = self._bounded(pending[1].limits)
+                return await self._group_offer(text, expected)
             if pending:
                 return await self._answer(pending, text, context)
             if (
@@ -1052,6 +1083,7 @@ class Shopping:
                         self._turn, "Please check your cart before choosing again."
                     )
                 menu = (shown.restaurant, shown.filters)
+                self._group_menu = None
                 self._cart_limits = self._bounded(limits or CheckoutLimits())
                 self._cart_limits = self._bounded(
                     CheckoutLimits(max_eta_minutes=shown.filters.max_eta_minutes, max_total_paise=self._browse_cap)
@@ -1093,4 +1125,9 @@ class Shopping:
                 return Reply(self._turn, "Your cart changed. Please review it again.")
             self._menu = menu
             self._revision = expected
+            if swap and self._group_menu and self._group_menu[0] == swap.revision:
+                self._group_menu = (expected, menu)
+                fresh = await self._preview(expected, limits or CheckoutLimits(), menu)
+                return replace(fresh, cart=fresh.cart or cart,
+                               message=message + " " + fresh.message)
             return Reply(self._turn, message, cart=cart)

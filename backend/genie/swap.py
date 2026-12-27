@@ -87,6 +87,11 @@ def _target(request):
     return None
 
 
+def is_milder_request(text):
+    phrase, _, blocked = _limits(text)
+    return not blocked and _target(phrase) is not None
+
+
 async def offer_swap(client, restaurant, filters, text, *, session_key, chat, turn):
     """Use trusted chat context. Return no offer if the source is ambiguous."""
     if not session_key or not chat or not turn:
