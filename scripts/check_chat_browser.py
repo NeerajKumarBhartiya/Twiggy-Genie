@@ -64,6 +64,13 @@ def check(browser, width, height):
             return route.fulfill(json={"quantities": {}})
         if path == "/api/genie/chat":
             data = req.post_data_json
+            if data.get("text") in ("Show my cart", "Order from Sweet Corner 85, whatever they recommend"):
+                venue = data["text"].startswith("Order from")
+                if venue and (data["action"] != "search" or "turn" in data or not data.get("fresh")):
+                    errors.append("Venue request stuck in cart editing")
+                reply = {"turn": "z"*27, "message": "Menu loaded" if venue else "Cart loaded"}
+                return route.fulfill(content_type="text/event-stream",
+                                     body="event: reply\ndata: " + json.dumps(reply) + "\n\n")
             if data.get("text") == "Picks for me":
                 if not data.get("stream_text") or data.get("weather_city") != profiles[-1]["city"]:
                     errors.append("Missing weather city or stream request")
@@ -256,6 +263,13 @@ def check(browser, width, height):
     expect(page.locator("#contents")).not_to_contain_text("D0001")
     expect(page.locator("#contents .cart-actions button")).to_have_count(4)
     expect(page.locator("#checkout")).to_be_enabled()
+    for text, expected in (("Show my cart", "Cart loaded"),
+                           ("Order from Sweet Corner 85, whatever they recommend", "Menu loaded")):
+        box.fill(text)
+        send.click()
+        expect(page.get_by_role("log")).to_contain_text(expected)
+        expect(send).to_be_enabled()
+    expect(page.locator("#contents")).to_contain_text("Paneer Butter Masala")
     if errors:
         raise AssertionError(errors)
     context.close()

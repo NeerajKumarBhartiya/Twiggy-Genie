@@ -23,6 +23,10 @@ Reload normally signs you out. On a private device you can opt in to keeping a m
 
 Try “Show my cart”, “Make it two”, “Remove Gulab Jamun” or “Track my last order”. Review a fresh preview after an edit. “Under ₹272” caps matching dishes at ₹271.99. “Up to ₹272” includes ₹272.
 
+Ask “Show my previous orders” for up to five receipts, or “What did I order yesterday?” for the previous calendar day in India. Guest history belongs to the current guest session. A successful checkout edit requests a new preview if items remain. Review the new total before confirming. A saved budget triggers an additional confirmation, while an explicit order limit blocks checkout above the limit.
+
+New search resets automatic language detection. An explicit language choice stays active until changed or signed out.
+
 ## Try a conversation
 
 Create a test account in the web app with a unique email and password. Set your city, address, diet, allergens and budget. Sign out and sign back in with those credentials to test cart recovery. Each reviewer can create a separate account. There is no shared password.

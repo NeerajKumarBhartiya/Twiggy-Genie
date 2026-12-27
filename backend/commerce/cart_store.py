@@ -21,6 +21,7 @@ class InvalidSession(Exception):
 class CartState(BaseModel):
     revision: int
     quantities: dict[str, int]
+    unit_prices: dict[str, int] = Field(default_factory=dict)
     names: dict[str, str] = Field(default_factory=dict)
     totals: CartTotals | None
     blocked_reason: str | None
@@ -117,6 +118,7 @@ def cart_state(
             )}
         return CartState(
             names=names,
+            unit_prices={key: item.price_paise for key, item in items.items()},
             revision=revision,
             quantities=proposed,
             totals=totals,

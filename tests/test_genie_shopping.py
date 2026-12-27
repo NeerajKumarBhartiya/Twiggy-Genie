@@ -366,6 +366,51 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.writes)
         self.assertEqual(self.cart["quantities"], {"D0001": 1})
 
+    async def test_new_preview_after_edit(self):
+        self.checkout_mock(215300)
+        self.cart.update(quantities={"D0001": 7, "D0002": 1}, names={"D0002": "Gulab Jamun"})
+        old = await self.preview_cart()
+        extra = await self.flow.follow("yes", turn=old.turn, **self.ctx)
+        self.preview["confirmation_id"] = "renewed-preview"
+        self.preview["quote"]["revision"] = 2
+        self.preview["quote"]["totals"].update(subtotal_paise=200200, total_paise=200200)
+        fresh = await self.flow.follow("Yes, but remove Gulab Jamun first", turn=extra.turn, **self.ctx)
+        self.assertEqual(fresh.quote["totals"]["total_paise"], 200200)
+        self.assertNotEqual(fresh.turn, extra.turn)
+        await self.flow.follow("yes", turn=extra.turn, **self.ctx)
+        self.assertEqual(len(self.placements), 1)
+        second = await self.flow.follow("yes", turn=fresh.turn, **self.ctx)
+        self.assertIsNone(second.order_id)
+        self.assertEqual(self.placements[-1]["confirmation_id"], "renewed-preview")
+        self.assertNotIn("extra_confirmation_id", self.placements[-1])
+
+    async def test_receipts_close_old_approval(self):
+        from backend.genie.quantity import history_request
+        for text in ("My order history", "List my orders", "Show my previous orders", "Show my last five orders"):
+            self.assertEqual(history_request(text), "recent")
+        self.assertEqual(history_request("What did I order yesterday?"), "yesterday")
+        self.assertIsNone(history_request("place order"))
+        self.checkout_mock()
+        preview = await self.preview_cart()
+        reply = await self.flow.receipts(["Paneer"], preview.turn, "recent")
+        self.assertIn("Paneer", reply.message)
+        await self.flow.follow("yes", turn=preview.turn, **self.ctx)
+        self.assertFalse(self.placements)
+
+    async def test_named_quantity_after_decline(self):
+        for text in ("Change the quantity of Paneer Butter Masala to 2",
+                     "Set Paneer Butter Masala quantity to 2", "Update paneer to 2 servings",
+                     "I want only two paneer dishes", "Reduce the quantity to two"):
+            self.checkout_mock()
+            self.cart.update(names={"D0001": "Paneer Butter Masala"}, quantities={"D0001": 7})
+            preview = await self.preview_cart()
+            declined = await self.flow.follow("no", turn=preview.turn, **self.ctx)
+            reply = await self.flow.follow(text, turn=declined.turn, **self.ctx)
+            self.assertEqual(reply.cart["quantities"], {"D0001": 2})
+            stale = await self.flow.follow("yes", turn=reply.turn, **self.ctx)
+            self.assertIn("No active confirmation", stale.message)
+            self.assertFalse(self.placements)
+
     async def test_fresh_cart_commands(self):
         from backend.genie.quantity import cart_command
         self.cart.update(quantities={"D0001": 7}, names={"D0001": "Paneer Butter Masala"},

@@ -9,7 +9,7 @@ from backend.commerce import identity_store as store
 from backend.commerce.cart import CartViolation
 from backend.commerce.cart_store import InvalidSession
 from backend.commerce.order_store import Placement, place_order
-from backend.commerce.tracking_store import latest_order_id, order_state
+from backend.commerce.tracking_store import latest_order_id, order_state, order_history
 from scripts.order_store_probe import account, prepare
 
 
@@ -33,6 +33,11 @@ class Tracking(unittest.TestCase):
         other = account()
         self.assertEqual(latest_order_id(self.token), str(self.key))
         self.assertIsNone(latest_order_id(other))
+        self.assertEqual(order_history(other), [])
+        history = order_history(self.token)
+        self.assertEqual(len(history), 1)
+        self.assertIn(self.order.quote.deliveries[0].items[0].name, history[0])
+        self.assertNotIn(str(self.key), history[0])
         for cancel in (True, False):
             with self.assertRaisesRegex(CartViolation, "order_not_found"):
                 order_state(other, self.key, cancel=cancel)

@@ -89,6 +89,7 @@ const phrases=new Map([
   ["Search is currently unavailable.",["अभी खोज उपलब्ध नहीं है।","Abhi search available nahi hai."]],
   ["Yes, cancel order",["हाँ, ऑर्डर रद्द करें","Haan, order cancel karein"]],
   ["Keep order",["ऑर्डर रखें","Order rakhein"]],
+  ["No active confirmation. Review your cart before placing an order.",["पहले अपना कार्ट दोबारा देखें।","Pehle cart dobara review karein."]],
   ["Cart cleared.",["कार्ट खाली कर दिया।","Cart khaali kar diya."]],
   ["Your cart is empty.",["आपका कार्ट खाली है।","Aapka cart khaali hai."]],
   ["Dish removed.",["डिश हटा दी।","Dish hata di."]],
@@ -98,6 +99,12 @@ const phrases=new Map([
 ]);
 function translated(s) {
   if(language==="en") return s;
+  if(s.startsWith("Recent orders (")||s.startsWith("Yesterday’s orders ("))
+    return s.replace("Recent orders (up to five)",tr("","पिछले पाँच ऑर्डर","Pichhle paanch orders"))
+      .replace("Yesterday’s orders (up to five)",tr("","कल के ऑर्डर (अधिकतम पाँच)","Kal ke orders (up to five)"))
+      .replace("No orders found for this session or account.",tr("","कोई ऑर्डर नहीं मिला।","Koi order nahi mila."));
+  const updated=s.match(/^((?:Quantity updated to \d+|Dish removed)\.) (Total ₹.+)$/);
+  if(updated) return translated(updated[1])+" "+translated(updated[2]);
   const local=(hi,mix)=>tr(s,hi,mix);
   if(s.startsWith("Your cart: ")) return s.replace("Your cart: ",local("आपका कार्ट: ","Aapka cart: "))
     .replace("Subtotal ",local("उप-योग ", "Subtotal "));
@@ -263,6 +270,8 @@ function refresh() {
     const row=add(list,"div","","line");
     const name=cart.names?.[id]||names.get(id)||"Dish";
     add(row,"b",n+" × "+name);
+    const price=cart.unit_prices?.[id];
+    if(Number.isSafeInteger(price)) add(row,"small",money(price)+" × "+n+" = "+money(price*n));
     const controls=add(row,"div","","cart-actions");
     for(const [label,command,disabled] of [
       ["−","set "+id+" to "+(n-1),n<=1],
@@ -294,6 +303,7 @@ function refresh() {
 }
 let budgetFor="", fresh=true;
 function reset() {
+  if(!pinnedLanguage) language='en';
   fresh=true;
   budgetFor="";
   stopTracking();
@@ -636,6 +646,8 @@ function search(text) {
 }
 function opening(text) {
   const words=text.toLowerCase().replace(/\s+/g," ").replace(/[\s!.,?।👋]+$/u,"");
+  if(!turn && !budgetFor && /^(yes|haan|हाँ|confirm)$/.test(words))
+    return {message:"No active confirmation. Review your cart before placing an order."};
   if(/^(hi+|hello+|hey+|namaste|namaskar|नमस्ते|good morning|good afternoon|good evening)( there| genie| twiggy genie)?$/.test(words)||text==="👋") {
     const hello=/^(nam|नम)/.test(words)?"Namaste!":"Hi!";
     if(turn) return {message:hello+" You can continue where you left off."};
@@ -671,7 +683,7 @@ function opening(text) {
     return {message:"I can find food, edit your cart and track simulated orders. Try “spicy veg under ₹300”."};
   // Leave real selections, quantity changes and confirmations to the server.
   if(turn) return {query:text};
-  if(isCartEdit(words) || /\b(?:cart|basket|order status|track my|where is my order|delivery status|what have i added|show selected items)\b/.test(words)) {
+  if(/orders$|order history|order yesterday|mere orders|मेरे ऑर्डर|कल मैंने/.test(words) || isCartEdit(words) || /\b(?:cart|basket|order status|track my|where is my order|delivery status|what have i added|show selected items)\b/.test(words)) {
     budgetFor="";
     return {query:text};
   }
@@ -756,7 +768,7 @@ function localReply(text,result) {
   $("log").scrollTop=$("log").scrollHeight;
 }
 function isCartEdit(text) {
-  return /^(?:(?:yes|haan|actually|please),? )*(?:but )?(?:remove|clear|empty|delete|make (?:it|that)|set|(?:isko |ise )?(?:ek|do|teen|chaar|paanch|\d+) (?:kar do|kardo))\b/i.test(text);
+  return /^(?:(?:yes|haan|actually|please),? )*(?:but )?(?:change|update|reduce|increase|i want only|remove|clear|empty|delete|make (?:it|that)|set|(?:isko |ise )?(?:ek|do|teen|chaar|paanch|\d+) (?:kar do|kardo))\b/i.test(text);
 }
 function requestedLanguage(text) {
   const pattern=/\b(?:(?:please )?(?:reply in|respond in|switch to|continue in|speak in) (english|hindi|hinglish)|(english|hindi|hinglish) (?:please|mein (?:batao|bolo)))\b/gi;
@@ -782,7 +794,19 @@ async function send(value,internal=false,display=null) {
       text=change.rest;
   } else if(!internal&&!pinnedLanguage) detectLanguage(text);
   const digits=text.replace(/[०-९]/g,d=>String(d.charCodeAt(0)-2406));
-  const command=turn?chatCommand(digits):digits;
+  // Route a new named venue through normal search, keeping the cart and its bounds.
+  const venue=/^(?:please )?(?:order from|menu for|show me the menu for|show|find) [a-z][\w &’'.-]*? \d{1,4}(?=[\s,.!?]|$)/i.test(digits);
+  if(venue) {
+    if(!search(digits)) return localReply(text,{message:"Please check the amount."});
+    budgetFor="";
+  }
+  const ordinal=digits.toLowerCase().match(/^make (?:the )?(first|second|third) item ([1-9]\d?)[.!]?$/);
+  let command=turn?chatCommand(digits):digits;
+  if(ordinal) {
+    const id=Object.keys(cart?.quantities||{})[["first","second","third"].indexOf(ordinal[1])];
+    if(!id) return localReply(text,{message:"Which item in your cart should I change?"});
+    command="set "+id+" to "+ordinal[2];
+  }
   const result=opening(command);
   if(result.message) {
     localReply(text,result);
@@ -808,7 +832,8 @@ async function send(value,internal=false,display=null) {
   try {
     if(!token) token=(await api("eval/token",profile)).token;
     let body;
-    if (turn) body={chat,action:"reply",text:command,turn};
+    if(venue) body={...search(digits),fresh:true};
+    else if (turn) body={chat,action:"reply",text:command,turn};
     else if (chatCommand(command).toLowerCase()==="checkout" && cart && Object.keys(cart.quantities).length) {
       body={chat,action:"resume",text:"checkout",limits:limit?{max_total_paise:limit}:{}};
     } else body=search(query);
@@ -882,7 +907,7 @@ function openForm(next) {
     input.disabled=!!input.closest("[hidden]");
     input.required=!input.disabled&&input.type!=="checkbox"&&input.id!=="limit";
   }
-  $("feedback").textContent=mode==="limit"?"Saving starts a new search.":token&&!member?
+  $("feedback").textContent=mode==="limit"?"The saved budget asks for extra confirmation. An order limit blocks checkout above that amount, including fees. Saving starts a new search.":token&&!member?
     "Changing profile or signing in ends this demo session and clears its cart.":mode==="prefs"?"Saving restarts the conversation.":"";
   if(!$("modal").open) $("modal").showModal();
 }

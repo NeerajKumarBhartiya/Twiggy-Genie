@@ -152,6 +152,29 @@ def cart_command(text):
     match = re.fullmatch(r"set (d[0-9]{4}) to ([1-9][0-9]?)", words)
     if match:
         return "set", match[1], int(match[2])
+    number = r"([1-9][0-9]?|" + "|".join(WORDS) + r")"
+    edit = re.fullmatch(
+        r"(?:change|update|set|reduce|increase) (?:the )?(?:quantity of )?(.+?)"
+        r"(?: quantity)? to " + number + r"(?: servings?| portions?)?", words)
+    if edit:
+        target, value = edit.groups()
+        if target == "quantity":
+            target = ""
+        return "set", target, int(value) if value.isdigit() else WORDS.index(value) + 1
+    only = re.fullmatch(r"i want only " + number + r" (.+?) dishes", words)
+    if only:
+        value, target = only.groups()
+        return "set", target, int(value) if value.isdigit() else WORDS.index(value) + 1
     count = quantity(words)
     if count is not None:
         return "set", "", count
+
+
+def history_request(text):
+    words = " ".join(text.casefold().split()).rstrip(".!?।")
+    if words in {"what did i order yesterday", "kal maine kya order kiya", "कल मैंने क्या ऑर्डर किया"}:
+        return "yesterday"
+    if re.fullmatch(r"(?:please )?(?:(?:show(?: me)?|list|view) )?(?:my )?"
+                    r"(?:(?:(?:previous|past|recent|last(?: five| 5)?) )?orders|order history)"
+                    r"|mere orders dikhao|मेरे ऑर्डर दिखाओ", words):
+        return "recent"

@@ -151,6 +151,7 @@ class Shopping:
         self._units = 1
         self._revision = None
         self._swap = None
+        self._edit_saved = False
         self._checkout = None
         self._cancel = None
         self._menu = None
@@ -199,7 +200,7 @@ class Shopping:
                 if not any(row["restaurant_name"].casefold() == target for row in page["items"]):
                     self._named = True
                     self._units = units or 1
-                    return self._ask_alternative(checked, "I couldn't find a match at that restaurant. "
+                    return self._ask_alternative(checked, "No matching menu at that restaurant in this city. The branch may be unavailable or the filters may rule out its dishes. "
                                                  "Should I check other restaurants with the same filters?")
             hint = occasion(words)
             if hint or not (dialogue and (dialogue.history or dialogue.recovering)):
@@ -344,7 +345,7 @@ class Shopping:
                     self._named = True
                     return self._ask_alternative(
                         filters,
-                        "I couldn't find a match at that restaurant. "
+                        "No matching menu at that restaurant in this city. The branch may be unavailable or the filters may rule out its dishes. "
                         "Should I check other restaurants with the same filters?",
                     )
             if not items and (filters.dish or filters.cuisine):
@@ -668,6 +669,15 @@ class Shopping:
                 command = ("view", "", None)
             return await self._cart_action(command, displayed_revision)
 
+    async def receipts(self, lines, turn, period):
+        async with self._lock:
+            if turn is not None and turn != self._turn:
+                return Reply("", "Please return to the latest message.")
+            self._reset()
+            title = "Yesterday’s orders" if period == "yesterday" else "Recent orders"
+            body = "\n".join(lines) or "No orders found for this session or account."
+            return Reply(self._turn, title + " (up to five)\n" + body, needs_search=True)
+
     async def track_latest(self, oid, turn=None):
         async with self._lock:
             if turn is not None and turn != self._turn:
@@ -729,6 +739,7 @@ class Shopping:
             cart = await _read(self._client, "view_cart", {})
             return respond("Please review the latest cart before editing.")
         cart = saved
+        self._edit_saved = True
         if not expected:
             self._cart_limits = CheckoutLimits()
         return respond(message)
@@ -758,6 +769,9 @@ class Shopping:
             menu, swap = self._menu, self._swap
             self._reset()
             answer = " ".join(text.casefold().split()).rstrip(".!?।")
+            if answer in YES and not any((pending, cancellation, shown, picker, alternative, swap)):
+                self._revision, self._menu = revision, menu
+                return Reply(self._turn, "No active confirmation. Review your cart before placing an order.")
             if tracking_request(answer):
                 return await self._order_update()
             command = cart_command(text)
@@ -767,7 +781,15 @@ class Shopping:
                     expected = displayed_revision if displayed_revision is not None else shown.revision if shown else None
                 if displayed_revision is not None and expected != displayed_revision:
                     expected = None
-                return await self._cart_action(command, expected, menu)
+                edited = await self._cart_action(command, expected, menu)
+                saved = edited.cart or {}
+                if (pending and command[0] != "view" and expected is not None
+                        and saved.get("revision") == expected + 1 and saved.get("quantities")
+                        and not saved.get("blocked_reason") and self._edit_saved):
+                    fresh = await self._preview(saved["revision"], pending[1].limits, menu)
+                    return replace(fresh, cart=fresh.cart or saved,
+                                   message=edited.message + " " + fresh.message)
+                return edited
             if answer == "checkout" and revision is None and not pending and displayed_revision is not None:
                 cart = await _read(self._client, "view_cart", {})
                 if cart.get("quantities") and not cart.get("blocked_reason"):

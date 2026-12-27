@@ -84,3 +84,31 @@ def latest_order_id(token: str) -> str | None:
                ORDER BY placed_at DESC, id DESC LIMIT 1""", (user["id"],)
         ).fetchone()
         return str(row["id"]) if row else None
+
+
+def order_history(token: str, yesterday: bool = False) -> list[str]:
+    """Latest five receipts for this owner. No addresses, tokens or internal identifiers."""
+    with store.db_connection() as db:
+        user = store.session_user(db, token)
+        if not user:
+            raise InvalidSession
+        rows = db.execute(
+            """SELECT placed_at, cancelled_at, quote, statement_timestamp() AS observed,
+                      placed_at AT TIME ZONE 'Asia/Kolkata' AS local_time
+               FROM commerce.orders WHERE user_id=%s AND
+               (NOT %s OR (placed_at AT TIME ZONE 'Asia/Kolkata')::date =
+                          (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date - 1)
+               ORDER BY placed_at DESC, id DESC LIMIT 5""",
+            (user["id"], yesterday),
+        ).fetchall()
+    lines = []
+    for row in rows:
+        q = CheckoutQuote.model_validate(row["quote"])
+        stage = progress(row["placed_at"], row["observed"], cancelled_at=row["cancelled_at"])
+        items = [f"{i.quantity} × {i.name}" for d in q.deliveries for i in d.items]
+        summary = ", ".join(items[:3])
+        if len(items) > 3:
+            summary += f" +{len(items)-3} more"
+        lines.append(f"{row['local_time']:%d %b %Y %H:%M} IST · {summary} · "
+                     f"₹{q.totals.total_paise/100:,.2f} · {stage.status.replace('_', ' ').title()}")
+    return lines
