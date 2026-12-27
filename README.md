@@ -138,12 +138,16 @@ Use `python -B scripts/check_release.py https://twiggy-genie-04an.onrender.com -
 
 ### Recorded results
 
-Both measurements used local integration infrastructure. The earlier live-planner run called Groq with `openai/gpt-oss-120b`. The fixture row is from commit `56f8745` and uses deterministic planning. Neither row measures hosted response time.
+At commit `f4b3324`, both planners passed 34 of the 40 official sample intents. Both runs used a disposable local PostgreSQL database and the same MCP tools. The live run used Groq’s `openai/gpt-oss-120b` and completed in one pass with no provider errors or rate-limit retries.
 
-| Planner | Passed | Recorded violations | Mean tool calls | Mean latency | Estimated model cost |
+| Planner | Passed | Recorded violations | Mean tool calls | Mean elapsed time per case | Estimated model cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Live | 34/40 (85%) | 0 | 6.15 | 1,735.2 ms | $0.0113883 |
-| Fixture | 34/40 (85%) | 0 | 5.60 | 625.3 ms | No provider calls |
+| Live, paced | 34/40 (85%) | 0 | 5.45 | 10,533.6 ms | $0.00908226 |
+| Offline fixture | 34/40 (85%) | 0 | 5.45 | 653.4 ms | $0 |
+
+**Timing.** A local wrapper increased the host’s pause between cases from 3 to 10 seconds to reduce rate limiting. The worker can start timing the next case during that pause. The live mean includes waiting for the host. It does not measure response time on Render.
+
+**Cost.** The live estimate uses $0.33 per million input tokens and $0.71 per million output tokens. The runner does not separately discount cached input. Both runs prompted for alternatives 17 times and followed 11 of those prompts.
 
 Five sample requests need particular care. Cases 5, 15 and 29 ask for biryani variants in cities with no eligible match under the evaluator’s rules. Cases 20 and 34 ask for low-cost desserts with a tree-nut exclusion. A consented alternative can still miss the original request.
 
