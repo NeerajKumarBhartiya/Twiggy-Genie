@@ -26,7 +26,7 @@ Search planning has a separate boundary. The validator checks the tool name and 
 
 ### Ranking and voice
 
-[Recommendation ranking](backend/genie/recommendations.py) starts with eligible restaurants. It combines matching menu depth, affordability, rating, ETA, recent orders and variety. Explicit skips remove candidates. Feedback and time of day adjust ranking. Picks for me uses fixed city coordinates with [Open-Meteo](https://open-meteo.com/). Precipitation takes priority over heat (32 °C or above). Results are cached for 15 minutes per city, with a 60-second cooldown after failure. HTTP 429 pauses requests across all cities in this worker for the Retry-After interval (minimum 60 seconds, default 15 minutes). During failures or simultaneous lookups, readings under one hour old are labelled as cached. Otherwise ranking falls back to time and preferences. Manual weather hints take precedence. They cannot change a dietary constraint.
+[Recommendation ranking](backend/genie/recommendations.py) starts with eligible restaurants. It combines matching menu depth, affordability, rating, ETA, recent orders and variety. Explicit skips remove candidates. Feedback and time of day adjust ranking. Picks for me uses fixed city coordinates with [Open-Meteo](https://open-meteo.com/). Precipitation takes priority over heat (32 °C or above). Results are cached for 15 minutes per city, with a 60-second cooldown after failure. HTTP 429 pauses requests across all cities in this worker for the Retry-After interval (minimum 60 seconds, default 15 minutes). During failures or simultaneous lookups, readings under one hour old are labelled as cached. When no recent reading exists, Genie tries the current hourly forecast from [MET Norway](https://api.met.no/doc/License) with its own cache and rate limit. Only the city centre is sent. If both providers fail, ranking falls back to time and preferences. Manual weather hints take precedence. They cannot change a dietary constraint.
 
 Voice recognition fills the message field. The browser waits for the customer to submit it. Playback reads the rendered reply and choices on request. Browser speech services can require network access. Typed input remains available.
 
@@ -148,3 +148,9 @@ On restart, recover the saved cart and obtain a fresh preview. A cold start can 
 | Is the hosted service usable? | [Release checks](scripts/check_release.py) plus a separate browser conversation and external MCP client test |
 
 Run the [local evaluation](README.md#reproduce-the-evaluation) for the complete conversation workflow. A health check proves only that the HTTP process responds. The evaluator smoke test creates a synthetic account and exercises MCP without invoking Groq or placing an order.
+
+### Repeated searches
+
+Each worker keeps up to 512 validated search plans for 15 minutes. A digest separates authenticated sessions, location, budget, diet, allergens, limits, language, model and dialogue context. Whitespace, capitalization and sentence endings are normalized. Internal punctuation stays intact so ₹23.50 and ₹2350 remain distinct.
+
+Concurrent matching requests can share a successful plan. Counters track hits, misses, joined requests and saved model calls. Every search still validates its arguments and queries MCP for current results. Clarifications, errors, restaurant results, cart operations, confirmations and orders bypass storage. The evaluation runner creates a fresh authenticated session per case, preventing reuse across cases.

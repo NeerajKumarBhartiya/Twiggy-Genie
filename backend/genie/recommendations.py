@@ -290,3 +290,68 @@ class Preferences:
                 return [display(secrets.choice((preferred or options)[:3]))]
             chosen.append(display(pool.pop(0)))
         return chosen
+
+
+_forecasts = {}
+_forecast_lock = asyncio.Lock()
+_forecast_retry = 0.0
+
+
+def _forecast(city, payload):
+    # Use the forecast interval containing now, never tomorrow's first entry.
+    now = datetime.now(timezone.utc)
+    series = payload["properties"]["timeseries"]
+    for entry in series:
+        start = datetime.fromisoformat(entry["time"])
+        if not start <= now < start + timedelta(hours=1):
+            continue
+        data = entry["data"]
+        temp = data["instant"]["details"]["air_temperature"]
+        rain = data["next_1_hours"]["details"]["precipitation_amount"]
+        if (type(temp) not in (int, float) or type(rain) not in (int, float)
+                or not (-60 <= temp <= 60 and 0 <= rain <= 500)):
+            raise ValueError("Invalid forecast")
+        return {"city": city, "source": "met.no", "celsius": temp,
+                "hint": "rain" if rain > 0 else "heat" if temp >= 32 else ""}
+    raise ValueError("No current forecast")
+
+
+async def weather_hint(city):
+    """Try a city-centre forecast when the primary has no usable reading."""
+    global _forecast_retry
+    if city not in _CENTRES:
+        return {}
+    now = monotonic()
+    saved, retry, cached = _forecasts.get(city, (0, 0, {}))
+    if cached and now < retry:
+        return cached
+    primary = await city_weather(city)
+    if primary or monotonic() < max(retry, _forecast_retry) or _forecast_lock.locked():
+        return primary
+    async with _forecast_lock:
+        saved, retry, cached = _forecasts.get(city, (0, 0, {}))
+        if monotonic() < max(retry, _forecast_retry):
+            return cached if monotonic() < retry else {}
+        lat, lon = _CENTRES[city]
+        try:
+            async with asyncio.timeout(3), httpx.AsyncClient(timeout=2.5, trust_env=False) as client:
+                response = await client.get(
+                    "https://api.met.no/weatherapi/locationforecast/2.0/compact",
+                    params={"lat": lat, "lon": lon},
+                    headers={"User-Agent": "TwiggyGenie/1.0 github.com/NeerajKumarBhartiya/Twiggy-Genie"},
+                )
+                response.raise_for_status()
+                result = _forecast(city, response.json())
+                ttl = 900
+                if response.headers.get("Expires"):
+                    ttl = max(ttl, parsedate_to_datetime(response.headers["Expires"]).timestamp() - time())
+                _forecasts[city] = (monotonic(), monotonic() + ttl, result)
+                return result
+        except (httpx.HTTPError, TimeoutError, OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status == 429:
+                _forecast_retry = monotonic() + _retry_seconds(exc.response.headers.get("Retry-After"))
+            logging.getLogger(__name__).warning("Forecast unavailable %s %s status=%s",
+                                               city, type(exc).__name__, status)
+            _forecasts[city] = (0, monotonic() + 300, {})
+            return {}

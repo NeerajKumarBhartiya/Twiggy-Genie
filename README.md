@@ -47,7 +47,7 @@ Create a test account in the web app with a unique email and password. Set your 
 | Conversation | Try “mujhe biryani chahiye” or “कितना समय लगेगा” after ordering | English, Hindi and Hinglish support depends on the request. Tool progress and validated reply text stream over SSE. The browser assembles Hindi and Hinglish templates before showing them in parts. |
 | Tracking | Leave the order open in chat | Status updates arrive over SSE. Use Track order to recover after interruption. |
 | Preferences | Try “My usual” after signing in with prior orders, or rate a restaurant | Signed-in votes stay in the current browser. Guest feedback lasts until reload. |
-| Context | Select Picks for me, Rainy day or Hot weather | Picks for me combines India time with city weather from [Open-Meteo](https://open-meteo.com/). Manual weather choices override the automatic hint. If weather is unavailable, time and preferences still work. |
+| Context | Select Picks for me, Rainy day or Hot weather | Picks for me combines India time with city weather from [Open-Meteo](https://open-meteo.com/). If no reading is available, Genie tries an hourly [MET Norway forecast](https://api.met.no/doc/License) using only fixed city coordinates. Manual weather choices override the automatic hint. If weather is unavailable, time and preferences still work. |
 | Voice | Open the microphone menu, choose a language, then dictate or read a reply | Browser support and permission are required. Speech may be processed online. Review the transcript and press Send yourself. |
 | Group orders | Open a dish shortlist, select Group basket and copy the private link | Friends can add servings to a temporary draft. Only the host can import picks and approve checkout. |
 
@@ -156,3 +156,7 @@ An earlier live run stopped when the model sent null for optional numeric filter
 AI assistance covered architecture alternatives, Python and JavaScript patches, debugging, regression cases, and documentation. Examples include the detached welcome-panel bug, retaining budget and allergen constraints, and testing stale group selections. I reviewed changes in Git and ran local checks during development. The private work log and credentials stay outside the repository.
 
 At runtime, Groq proposes search or replacement parameters and clarifying questions. Only validated operations reach commerce. Some short requests are handled locally. Model errors can still cause a clarification or a missed match.
+
+### Repeated searches
+
+Genie can reuse a validated meal search plan for 15 minutes within the same authenticated session. It still checks the current catalogue through MCP. Changing preferences, language or search context can require a new plan. Checkout and order actions always run separately.

@@ -120,3 +120,68 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
             self.function["arguments"] = json.dumps(args)
             with self.assertRaises(PlanningError):
                 await self.propose()
+
+    async def test_plan_cache_context_and_expiry(self):
+        from unittest.mock import patch
+        from backend.genie import planner
+        cache = planner._PlanCache()
+
+        async def run(text="Find food!", user="a", **kwargs):
+            return await plan_search(text, self.required, api_key="synthetic",
+                                     dialogue=planner.Dialogue(**kwargs), cache_scope=user,
+                                     transport=httpx.MockTransport(self.respond))
+
+        with patch.object(planner, "_plans", cache), patch.object(planner, "monotonic", return_value=10) as clock:
+            original = await run()
+            original.arguments["avoid"].clear()
+            hit = await run("  FIND   food? ")
+            self.assertEqual(hit.arguments["avoid"], ["peanut"])
+            self.assertEqual(hit.input_tokens, 0)
+            self.assertEqual(len(self.requests), 1)
+            await run(user="b")
+            await run(language="hi")
+            await run(exclusions={"soy"})
+            await run(history=(("tea", "Which kind?"),))
+            await run("Find food under 23.50")
+            await run("Find food under 2350")
+            self.assertEqual(len(self.requests), 7)
+            clock.return_value = 910
+            await run()
+            self.assertEqual(len(self.requests), 8)
+            self.assertEqual(cache.metrics["saved_calls"], 1)
+
+    async def test_reuse_plan_but_refresh_mcp_results(self):
+        from unittest.mock import AsyncMock, Mock, patch
+        from backend.genie import planner, mcp_search
+        client = AsyncMock()
+        client.call_tool.side_effect = [
+            Mock(structured_content={"items": rows, "total": len(rows), "offset": 0, "limit": 100},
+                 model_dump=Mock(return_value={})) for rows in ([{"restaurant_id": "R001"}], [])
+        ]
+        with patch.object(planner, "_plans", planner._PlanCache()):
+            for n in (1, 0):
+                _, page = await mcp_search.search(client, "Find food", self.required,
+                                                  api_key="synthetic", cache_scope=("session",),
+                                                  transport=httpx.MockTransport(self.respond))
+                self.assertEqual(page["total"], n)
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(client.call_tool.await_count, 2)
+
+    async def test_concurrent_plan_and_failure_recovery(self):
+        import asyncio
+        from backend.genie import planner
+        cache = planner._PlanCache()
+
+        async def make():
+            await asyncio.sleep(0)
+            return await self.propose()
+
+        self.status = 429
+        with self.assertRaises(PlanningError):
+            await cache.resolve("one", make)
+        self.assertFalse(cache.pending or cache.entries)
+        self.status = 200
+        results = await asyncio.gather(*(cache.resolve("one", make) for _ in range(5)))
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(cache.metrics["joined"], 4)
+        self.assertEqual(len({id(r.arguments) for r in results}), 5)

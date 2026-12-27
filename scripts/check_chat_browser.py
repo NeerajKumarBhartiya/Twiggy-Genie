@@ -82,6 +82,14 @@ def check(browser, width, height):
                 reply = {"turn": "z"*27, "message": "Menu loaded" if venue else "Cart loaded"}
                 return route.fulfill(content_type="text/event-stream",
                                      body="event: reply\ndata: " + json.dumps(reply) + "\n\n")
+            if data.get("text") in ("Find a meal", "No"):
+                asking = data["text"] == "Find a meal"
+                if not asking and data.get("fresh"):
+                    errors.append("Allergy reply lost its conversation")
+                reply = {"message": "Any allergies?" if asking else "Continuing your search",
+                         "needs_search": True, "allergy_question": asking}
+                return route.fulfill(content_type="text/event-stream",
+                                     body="event: reply\ndata: " + json.dumps(reply) + "\n\n")
             if data.get("text") == "Picks for me":
                 if not data.get("stream_text") or data.get("weather_city") != profiles[-1]["city"]:
                     errors.append("Missing weather city or stream request")
@@ -162,6 +170,11 @@ def check(browser, width, height):
     box = page.get_by_role("textbox", name="Message Genie")
     send = page.get_by_role("button", name="Send message")
     for text, expected in [
+        ("Who made you?", "Neeraj Kumar built Twiggy Genie."),
+        ("Who's your developer?", "Neeraj Kumar built Twiggy Genie."),
+        ("Bhai tumhe kisne banaya hai?", "Neeraj Kumar ne banaya hai"),
+        ("Aapka creator kaun hai?", "Neeraj Kumar ne banaya hai"),
+        ("आपको किसने बनाया?", "Neeraj Kumar ने बनाया है"),
         ("Hi", "Hi! What are you craving today?"),
         ("Hi, kaise ho?", "Aap kaise ho?"),
         ("aap kaise ho", "Aap kaise ho?"),
@@ -224,6 +237,12 @@ def check(browser, width, height):
     expect(page.get_by_role("log")).to_contain_text("Kheer")
     expect(page.locator(".dish-pick").last).to_contain_text("₹120")
     expect(send).to_be_enabled()
+    before = len(calls)
+    box.fill("Who developed Twiggy Genie?")
+    send.click()
+    expect(page.locator("#log .bubble").last).to_have_text("Neeraj Kumar built Twiggy Genie.")
+    if before != len(calls):
+        errors.append("Creator question made an API request")
     page.get_by_role("button", name="Group basket", exact=True).click()
     expect(page.locator("#shareUrl")).to_have_value("http://localhost/#group=" + "G"*32)
     guest = context.new_page()
@@ -271,6 +290,12 @@ def check(browser, width, height):
     expect(send).to_be_enabled()
     if calls.count("/api/genie/chat") != before + 1:
         errors.append("Unexpected model requests while waiting for budget")
+    page.get_by_role("button", name="New search").click()
+    for message, expected in (("Find a meal", "Any allergies?"), ("No", "Continuing your search")):
+        box.fill(message)
+        send.click()
+        expect(page.get_by_role("log")).to_contain_text(expected)
+        expect(send).to_be_enabled()
     page.get_by_role("button", name="New search").click()
     page.locator('[data-idea="Picks for me"]').click()
     expect(page.locator(".weather-note")).to_contain_text("34 °C")

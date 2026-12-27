@@ -14,7 +14,7 @@ from backend.commerce.preview import CheckoutLimits, CheckoutQuote
 from backend.commerce.search import SearchFilters
 from backend.genie.approval import NO, YES, Decision
 from backend.genie.conversation import Conversation
-from backend.genie.mcp_search import dish_request, explicit_exclusions, normalize_food, restaurant_request, search
+from backend.genie.mcp_search import profile_conflict, dish_request, explicit_exclusions, normalize_food, restaurant_request, search
 from backend.genie.planner import Clarification, PlanningError
 from backend.genie.recommendations import Preferences, asks_for_list, discovery_mode, mode_for, occasion, selected
 from backend.genie.quantity import cart_command, quantity, requested_units, tracking_request
@@ -38,6 +38,7 @@ class Reply:
     offer_alternatives: bool = False
     restaurants: tuple = ()
     browse: bool = False
+    allergy_question: bool = False
 
 
 def order_timing(state, now):
@@ -177,7 +178,8 @@ class Shopping:
             "Show other restaurants for different dishes?",
         )
 
-    async def find(self, text, required, *, api_key, transport=None, dialogue=None):
+    async def find(self, text, required, *, api_key, transport=None, dialogue=None, restrictions=None,
+                   cache_scope=None):
         """Offer restaurants or a dish shortlist. Never add automatically."""
         async with self._lock:
             self._reset()
@@ -187,6 +189,32 @@ class Shopping:
             changes, self._browse_cap = narrow_limits(words, required, units or 1)
             if changes:
                 required = required.model_copy(update=changes)
+            conflict = profile_conflict(words, *restrictions) if restrictions else None
+            if conflict:
+                kind, reason = conflict
+                active = MenuFilters.model_validate(required.model_dump(exclude_unset=True))
+                active.dish = None
+                active.cuisine = None
+                active.avoid = sorted(set(active.avoid) | explicit_exclusions(text)
+                                      | (dialogue.exclusions if dialogue else set()))
+                active._skip_paneer = bool(dialogue and dialogue.skip_paneer)
+                if re.search(r"(?<!\S)(spicy|tikha|teekha|तीखा)(?!\S)", words) and "less spicy" not in words:
+                    active.min_spice = max(active.min_spice, 3)
+                self._units = units or 1
+                cap = active.max_unit_paise
+                price = "" if cap is None else f" (≤ ₹{cap / 100:.2f})"
+                language = dialogue.language if dialogue else "en"
+                if kind == "diet":
+                    why = {"en": f"This request conflicts with your {reason} diet.",
+                           "mix": f"Aapki profile {reason} hai, isliye yeh dish add nahi kar sakta.",
+                           "hi": f"आपकी प्रोफ़ाइल {reason} है। यह खाना उसके अनुकूल नहीं है।"}
+                else:
+                    why = {"en": f"Your profile excludes {reason}, so I skipped this request.",
+                           "mix": f"Aapki profile mein {reason} mana hai, isliye yeh dish skip ki.",
+                           "hi": f"आपकी प्रोफ़ाइल में {reason} मना है, इसलिए यह विकल्प छोड़ दिया।"}
+                ask = {"en": "Show compatible alternatives", "mix": "Doosre options dikhaun",
+                       "hi": "इन शर्तों के अनुसार दूसरे विकल्प दिखाऊँ"}
+                return self._ask_alternative(active, f"{why[language]} {ask[language]}{price}?")
             target, _ = restaurant_request(text)
             if dialogue:
                 target = target or dialogue.restaurant
@@ -307,7 +335,7 @@ class Shopping:
             try:
                 proposal, page = await search(
                     self._client, text, required, api_key=api_key, transport=transport,
-                    dialogue=dialogue,
+                    dialogue=dialogue, cache_scope=cache_scope,
                 )
             except Clarification as step:
                 if dialogue is None:
@@ -315,8 +343,9 @@ class Shopping:
                 dialogue.exclusions.update(explicit_exclusions(text))
                 if units > 1:
                     dialogue.units = units
-                dialogue.remember(text, step.question, step.topic, required)
-                return Reply(self._turn, step.question, needs_search=True)
+                allergy = bool(re.search(r"allerg|alergy|एलर्जी|एलर्ज़ी", step.question, re.I))
+                dialogue.remember(text, step.question, "allergy" if allergy else step.topic, required)
+                return Reply(self._turn, step.question, needs_search=True, allergy_question=allergy)
             except PlanningError as exc:
                 if dialogue is None:
                     raise

@@ -16,6 +16,7 @@ from mcp import Client
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from backend.commerce import identity_store
 from backend.commerce.auth import digest_token
 from backend.commerce.gateway import app, commerce, valid_session
 from backend.commerce.preview import CheckoutLimits
@@ -23,7 +24,7 @@ from backend.commerce.search import SearchFilters
 from backend.commerce.tracking_store import latest_order_id, recent_choices, order_history
 from backend.genie.groups import Draft, install_groups
 from backend.genie.planner import Dialogue
-from backend.genie.recommendations import asks_for_list, city_weather, discovery_mode, mode_for
+from backend.genie.recommendations import asks_for_list, weather_hint, discovery_mode, mode_for
 from backend.genie.selection import _read
 from backend.genie.shopping import Shopping
 from backend.genie.quantity import cart_command, tracking_request, history_request
@@ -109,6 +110,17 @@ def _reserve(key, body):
     return state
 
 
+def _restrictions(token):
+    with identity_store.db_connection() as db:
+        user = identity_store.session_user(db, token)
+        if not user:
+            raise HTTPException(401, "Invalid session")
+        profile = identity_store.get_profile(db, user["id"])
+        return (profile["diet"], tuple(profile["allergens"])), (
+            profile["city"], profile["budget"], str(profile["latitude"]), str(profile["longitude"])
+        )
+
+
 async def _run(state, body, key, token, port):
     async with asyncio.timeout(50):
         async with Client(
@@ -160,8 +172,12 @@ async def _run(state, body, key, token, port):
                         ):
                             filters = filters.model_copy(update={"max_unit_paise": cap})
                         return await state.shopping.usual(choices, filters)
+                    restrictions, location = await run_in_threadpool(_restrictions, token)
                     if not body.language:
-                        return await state.shopping.find(body.text, body.filters, api_key=secret)
+                        return await state.shopping.find(
+                            body.text, body.filters, api_key=secret, restrictions=restrictions,
+                            cache_scope=(key.hex(), location, restrictions, state.limits.model_dump()),
+                        )
                     dialogue = state.dialogue or Dialogue()
                     dialogue.language = body.language
                     text, filters, state.limits = dialogue.prepare(
@@ -169,7 +185,8 @@ async def _run(state, body, key, token, port):
                     )
                     state.dialogue = dialogue
                     result = await state.shopping.find(
-                        text, filters, api_key=secret, dialogue=dialogue
+                        text, filters, api_key=secret, dialogue=dialogue, restrictions=restrictions,
+                        cache_scope=(key.hex(), location, restrictions, state.limits.model_dump()),
                     )
                     if not result.needs_search:
                         state.dialogue = None
@@ -236,7 +253,7 @@ async def chat(body: Message, request: Request):
                 if body.weather_city and body.text.casefold().rstrip(".!?") in {
                     "picks for me", "what should i eat now"
                 }:
-                    weather = await city_weather(body.weather_city)
+                    weather = await weather_hint(body.weather_city)
                     prefs.weather = weather.get("hint", "")
                     yield _frame("weather", weather)
             async with aclosing(

@@ -311,8 +311,9 @@ function refresh() {
   $("checkout").disabled=busy||!count||!!cart.blocked_reason;
   for(const id of ["text","reset","account","location","prefs","edit","cap","send","voice"]) $(id).disabled=busy;
 }
-let budgetFor="", fresh=true;
+let budgetFor="", fresh=true, allergyQuestion=false;
 function reset() {
+  allergyQuestion=false;
   if(!pinnedLanguage) language='en';
   fresh=true;
   budgetFor="";
@@ -489,6 +490,7 @@ async function followOrder(id,stage,retries=2) {
   }
 }
 function reply(r,bubble) {
+  allergyQuestion=!!r.needs_search && !!r.allergy_question;
   turn=r.needs_search ? null : r.turn;
   ready=!!r.cart && !!turn;
   if(bubble) bubble.textContent=translated(r.message);
@@ -594,8 +596,9 @@ function weatherNote(data) {
     data.hint==="heat"?tr("Hot","गर्मी","Garmi"):tr("Dry","सूखा","Dry");
   const label=data.stale?tr("Cached (under 1 hour) · ","पिछले घंटे का मौसम · ","Pichhle ghante ka weather · "):"";
   note.textContent=label+data.city+" · "+data.celsius+" °C · "+condition+" · ";
-  const source=add(note,"a","Open-Meteo");
-  source.href="https://open-meteo.com/";
+  const forecast=data.source==="met.no";
+  const source=add(note,"a",forecast?"Forecast · MET Norway (CC BY 4.0)":"Open-Meteo");
+  source.href=forecast?"https://api.met.no/doc/License":"https://open-meteo.com/";
   source.target="_blank";
   source.rel="noopener noreferrer";
 }
@@ -686,6 +689,7 @@ function opening(text) {
   if(!turn && /^(?:mai|main) bhi (?:badhiya|badiya|theek) (?:hoon|hu|hun)$/.test(words))
     return {message:"Achha laga sunke! Jab mann ho, batao kya khana hai."};
   // Decline a suggestion locally. Active approvals always go to the server.
+  if(!turn && allergyQuestion && !fresh && /^(no|nope|none|nahi|nahin|नहीं|नही|no allergies)$/.test(words)) return {query:text};
   if(!turn && /^(?:no(?: thanks)?|nope|nahi(?: yaar)?|nahin|kuchh? nahi|नहीं|कुछ नहीं)$/.test(words)) {
     budgetFor="";
     document.querySelectorAll(".suggestion").forEach(b=>b.disabled=true);
@@ -797,6 +801,29 @@ function localReply(text,result) {
 function isCartEdit(text) {
   return /^(?:(?:yes|haan|actually|please),? )*(?:but )?(?:change|update|reduce|increase|i want only|remove|clear|empty|delete|make|set|(?:isko |ise )?(?:ek|do|teen|chaar|paanch|\d+) (?:kar do|kardo))\b/i.test(text);
 }
+// Only standalone attribution questions are local. Keep the pending turn intact.
+function creatorReply(text) {
+  const q=text.normalize("NFKC").toLowerCase().replace(/[’]/g,"'")
+    .replace(/[.,!?।:]/g," ").replace(/\s+/g," ").trim()
+    .replace(/^(?:(?:hi|hey|hello|bhai|please|namaste|अरे|भाई) )+/, "")
+    .replace(/^(?:(?:twiggy )?genie|जीनी) /,"");
+  const subject="(?:you|(?:twiggy )?genie|this (?:app|bot|chatbot|assistant))";
+  const role="(?:creator|developer|builder|maker)";
+  let lang;
+  if(new RegExp("^(?:can you tell me |tell me )?(?:who (?:made|built|created|designed|developed|coded|programmed) "+subject+
+      "|who(?: is|'s) (?:your "+role+"|the "+role+" of "+subject+"|behind "+subject+")|who (?:are you|was "+subject+") (?:made|built|developed|created) by)$").test(q))
+    lang="en";
+  else if(/^(?:(?:tumhe|tumhein|tumko|tujhe|aapko|apko|(?:twiggy )?genie ko|is app ko) kis ?ne (?:banaya|bnaya|banaaya|develop kiya|code kiya)(?: hai| tha)?|kis ?ne (?:tumhe|tumko|aapko) banaya(?: hai)?|(?:tumhara|tumhare|aapka|apka|aapke|genie ka) (?:creator|developer|maker) (?:kaun|kon)(?: hai| hain)?)$/.test(q))
+    lang="mix";
+  else if(/^(?:(?:तुम्हें|तुम्हे|तुमको|आपको|तुझे|जीनी को|इस ऐप को) किस ?ने बनाया(?: है| था)?|किस ?ने (?:तुम्हें|आपको) बनाया(?: है)?|(?:आपके|तुम्हारे|आपका|तुम्हारा) (?:निर्माता|डेवलपर|क्रिएटर) कौन(?: हैं| है)?)$/.test(q))
+    lang="hi";
+  else return "";
+  return {
+    en:"Neeraj Kumar built Twiggy Genie.",
+    mix:"Twiggy Genie ko Neeraj Kumar ne banaya hai.",
+    hi:"Twiggy Genie को Neeraj Kumar ने बनाया है।"
+  }[pinnedLanguage?language:lang];
+}
 function requestedLanguage(text) {
   const pattern=/\b(?:(?:please )?(?:reply in|respond in|switch to|continue in|speak in) (english|hindi|hinglish)|(english|hindi|hinglish) (?:please|mein (?:batao|bolo)))\b/gi;
   const matches=Array.from(text.matchAll(pattern));
@@ -808,6 +835,8 @@ function requestedLanguage(text) {
 async function send(value,internal=false,display=null) {
   let text=value.trim();
   if(!text||busy) return;
+  const attribution=!internal && creatorReply(text);
+  if(attribution) return localReply(text,{message:attribution});
   const change=internal?null:requestedLanguage(text);
   if(change) {
     language=change.lang;

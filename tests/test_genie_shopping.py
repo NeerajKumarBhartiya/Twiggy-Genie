@@ -788,3 +788,66 @@ class ShoppingTests(unittest.IsolatedAsyncioTestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(explicit_exclusions(text), expected)
+
+
+class RestrictionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_conflicts_before_planning(self):
+        from backend.genie.planner import Dialogue
+        for diet, language, request, reason in [
+            ("jain", "mix", "Mujhe chicken biryani chahiye", "Jain"),
+            ("jain", "en", "I want chicken biryani", "Jain"),
+            ("veg", "en", "Order chicken pizza", "vegetarian"),
+            ("veg", "en", "Egg fried rice", "vegetarian"),
+            ("eggetarian", "en", "Mutton biryani", "eggetarian"),
+            ("nonveg", "en", "Show dishes containing peanuts", "peanut"),
+            ("jain", "en", "Non-veg option", "Jain"),
+            ("veg", "hi", "मुझे अंडा चाहिए", "vegetarian"),
+            ("veg", "mix", "Bhai murgh dikhao", "vegetarian"),
+        ]:
+            ctx = dict(session_key=b"user", chat="a")
+            flow = Shopping(AsyncMock(), **ctx)
+            with patch("backend.genie.shopping.search") as plan:
+                result = await flow.find(request + " under ₹300 within 25 minutes without soy",
+                                         SearchFilters(), api_key="", dialogue=Dialogue(language=language),
+                                         restrictions=(diet, ("peanut",)))
+                self.assertTrue(result.offer_alternatives, request)
+                self.assertIn(reason, result.message)
+                plan.assert_not_called()
+                flow._client.call_tool.assert_not_called()
+            with patch("backend.genie.shopping._read", return_value={"items": []}) as read:
+                await flow.follow("yes", turn=result.turn, **ctx)
+                args = read.call_args.args[2]
+                self.assertEqual(args["max_unit_paise"], 29999)
+                self.assertEqual(args["max_eta_minutes"], 25)
+                self.assertIn("soy", args["avoid"])
+                self.assertEqual(read.call_args.args[1], "search_restaurants")
+
+    def test_regional_ingredient_names(self):
+        from backend.genie.mcp_search import explicit_exclusions, profile_conflict
+        for food in ("machhli", "murga", "chickn", "gosht", "मुर्गी", "कीमा"):
+            self.assertEqual(profile_conflict(food, "veg", []), ("diet", "vegetarian"))
+        for text, expected in [
+            ("leave out almonds and cashews", {"tree_nut"}),
+            ("singdana aur dhoodh mat milana", {"peanut", "dairy"}),
+            ("काजू और झींगा मत मिलाना", {"tree_nut", "shellfish"}),
+            ("skip prawns and egg", {"shellfish", "egg"}),
+        ]:
+            self.assertEqual(explicit_exclusions(text), expected)
+
+    def test_negated_food(self):
+        from backend.genie.mcp_search import profile_conflict
+        for text in ["without chicken", "egg-free", "eggless cake", "no peanuts",
+                     "vegan chicken", "मूंगफली के बिना", "peanut oil and soy mat daalna"]:
+            self.assertIsNone(profile_conflict(text, "veg", ["peanut", "soy"]), text)
+
+    async def test_no_is_an_answer(self):
+        from backend.genie.planner import Clarification, Dialogue
+        for answer in ("No", "nahi", "नहीं"):
+            dialogue = Dialogue()
+            flow = Shopping(AsyncMock(), session_key=b"user", chat="a")
+            with patch("backend.genie.shopping.search", side_effect=Clarification("Any allergies?", "meal")):
+                result = await flow.find("pizza without soy", SearchFilters(), api_key="", dialogue=dialogue)
+            self.assertTrue(result.allergy_question)
+            text, _, _ = dialogue.prepare(answer, SearchFilters(), CheckoutLimits(), CheckoutLimits())
+            self.assertIn("No additional allergies", text)
+            self.assertIn("soy", dialogue.exclusions)

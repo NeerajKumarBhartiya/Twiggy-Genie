@@ -1,5 +1,11 @@
 """Propose a single read-only search. The caller supplies trusted turn constraints."""
 
+import asyncio
+import hashlib
+import logging
+from collections import Counter, OrderedDict
+from dataclasses import asdict
+from time import monotonic
 import json
 import re
 import unicodedata
@@ -84,6 +90,10 @@ class Dialogue:
         if self.history or self.recovering:
             for key, value in previous.model_dump(exclude_none=True).items():
                 bounds[key] = min(value, bounds.get(key, value))
+        if self.topic == "allergy" and text.casefold().strip(" .!?।") in {
+            "no", "nope", "none", "nahi", "nahin", "नहीं", "नही", "no allergies"
+        }:
+            text = "No additional allergies. Keep all existing restrictions and continue the meal search."
         if self.topic == "budget":
             amount = re.fullmatch(
                 r"(?:₹|rs\.?|inr)?\s*([0-9]{1,7})(?:\s*(?:rs|rupees|rupaye|रुपये))?(?:\s+(?:tak|तक|ke andar|के अंदर))?[.!।]?",
@@ -205,7 +215,8 @@ def parse_question(raw, dialogue=None):
 
 
 async def plan_search(
-    text: str, required: SearchFilters, *, api_key: str, transport=None, dialogue=None
+    text: str, required: SearchFilters, *, api_key: str, transport=None, dialogue=None,
+    cache_scope=None,
 ) -> SearchProposal:
     """Send the search and optional meal context. Never execute tools here."""
     if not text.strip() or len(text) > 1500:
@@ -261,7 +272,7 @@ async def plan_search(
             "Use everyday language, no scripts or repeated greetings. Use one final question "
             "mark, no emoji, digits, currency or links. Keep it under 180 characters. "
             "If they say you decide, search with their constraints. Never choose for checkout. "
-            "If a dish and constraints are clear, search immediately. "
+            "If a dish and constraints are clear, search immediately. Do not ask optional allergy questions. "
             "If money is tight ask their budget without suggesting a number. "
             "Do not repeat answered questions. Never ask for personal information, "
             "promise availability, state prices or imply an order was made. "
@@ -295,6 +306,69 @@ async def plan_search(
         "temperature": 0,
         "max_completion_tokens": 768,
     }
+    async def request():
+        return await _request_plan(payload, api_key, transport, dialogue, required)
+
+    if cache_scope is None:
+        # Standalone callers and the evaluation runner always measure real work.
+        return await request()
+    normalized = " ".join(text.casefold().split()).rstrip("!?।").rstrip()
+    if normalized.endswith(".") and not normalized.endswith(".."):
+        normalized = normalized[:-1].rstrip()
+    # Preserve internal punctuation (especially decimals and negations).
+    context = asdict(dialogue) if dialogue else None
+    if context:
+        context["exclusions"] = sorted(context["exclusions"])
+        context["filters"] = dialogue.filters.model_dump(exclude_unset=True)
+    inputs = [cache_scope, MODEL, normalized, context, required.model_dump(exclude_unset=True)]
+    key = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).digest()
+    return await _plans.resolve(key, request)
+
+
+class _PlanCache:
+    """Bounded, per-worker read plans. No responses, raw prompts or credentials."""
+    def __init__(self):
+        self.entries = OrderedDict()
+        self.pending = {}
+        self.metrics = Counter()
+
+    async def resolve(self, key, request):
+        now = monotonic()
+        for old, (expires, _) in list(self.entries.items()):
+            if expires <= now:
+                del self.entries[old]
+        if key in self.entries:
+            self.entries.move_to_end(key)
+            self.metrics.update(["hits", "saved_calls"])
+            logging.getLogger(__name__).debug("Search plan counters %s", dict(self.metrics))
+            return SearchProposal(json.loads(self.entries[key][1]), 0, 0)
+        if key in self.pending:
+            # Cancelling a waiting browser must not cancel the original request.
+            encoded = await asyncio.shield(self.pending[key])
+            if encoded is not None:
+                self.metrics.update(["joined", "saved_calls"])
+                return SearchProposal(json.loads(encoded), 0, 0)
+            # Questions and failures must be evaluated in the caller's own dialogue.
+            return await self.resolve(key, request)
+        self.metrics["misses"] += 1
+        future = self.pending[key] = asyncio.get_running_loop().create_future()
+        encoded = None
+        try:
+            proposal = await request()
+            encoded = json.dumps(proposal.arguments)
+            self.entries[key] = (monotonic() + 900, encoded)
+            if len(self.entries) > 512:
+                self.entries.popitem(last=False)
+            return proposal
+        finally:
+            self.pending.pop(key, None)
+            future.set_result(encoded)
+
+
+_plans = _PlanCache()
+
+
+async def _request_plan(payload, api_key, transport, dialogue, required):
     try:
         async with httpx.AsyncClient(
             timeout=25, follow_redirects=False, trust_env=False, transport=transport

@@ -736,3 +736,33 @@ class TasteTests(unittest.TestCase):
 
         for words in ("quick bite without peanuts", "family dinner under 300", "comfort food no eggs"):
             self.assertIsNone(discovery_mode(words))
+
+
+class ForecastTests(unittest.IsolatedAsyncioTestCase):
+    async def test_backup_and_cache(self):
+        from datetime import datetime, timezone
+        from backend.genie import recommendations as rec
+        data = {"instant": {"details": {"air_temperature": 34}},
+                "next_1_hours": {"details": {"precipitation_amount": 1}}}
+        row = {"time": datetime.now(timezone.utc).replace(minute=0, second=0).isoformat(), "data": data}
+        response = Mock(headers={}, json=lambda: {"properties": {"timeseries": [row]}})
+        with (patch.object(rec, "_forecasts", {}), patch.object(rec, "city_weather", return_value={}),
+              patch("httpx.AsyncClient.get", return_value=response) as get):
+            result = await rec.weather_hint("Pune")
+            self.assertEqual(result["hint"], "rain")
+            self.assertEqual(result["source"], "met.no")
+            self.assertEqual(await rec.weather_hint("Pune"), result)
+            get.assert_awaited_once()
+            data["instant"]["details"]["air_temperature"] = float("nan")
+            self.assertEqual(await rec.weather_hint("Delhi"), {})
+
+    async def test_backup_rate_limit(self):
+        import httpx
+        from backend.genie import recommendations as rec
+        limited = httpx.Response(429, request=httpx.Request("GET", "https://example.org"))
+        with (patch.object(rec, "_forecasts", {}), patch.object(rec, "_forecast_retry", 0),
+              patch.object(rec, "city_weather", return_value={}),
+              patch("httpx.AsyncClient.get", return_value=limited) as get):
+            for city in ("Delhi", "Pune", "Unknown"):
+                self.assertEqual(await rec.weather_hint(city), {})
+            get.assert_awaited_once()
