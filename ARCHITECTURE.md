@@ -154,3 +154,7 @@ Run the [local evaluation](README.md#reproduce-the-evaluation) for the complete 
 Each worker keeps up to 512 validated search plans for 15 minutes. A digest separates authenticated sessions, location, budget, diet, allergens, limits, language, model and dialogue context. Whitespace, capitalization and sentence endings are normalized. Internal punctuation stays intact so ₹23.50 and ₹2350 remain distinct.
 
 Concurrent matching requests can share a successful plan. Counters track hits, misses, joined requests and saved model calls. Every search still validates its arguments and queries MCP for current results. Clarifications, errors, restaurant results, cart operations, confirmations and orders bypass storage. The evaluation runner creates a fresh authenticated session per case, preventing reuse across cases.
+
+The worker logs aggregate search plan counters on the first event of each type and every 25 requests. Search for `Search plan cache` in the service logs. Within one worker lifetime, divide the change in saved_calls by the change in requests to estimate the share of model calls avoided. This measures planner reuse, not billing. Worker restarts reset the counters.
+
+For backup weather, Genie keeps up to 48 hourly forecast intervals per city. It selects the interval containing the current UTC time on each read. A missing hour falls back to the primary provider or time-based suggestions while the backup cache is valid.

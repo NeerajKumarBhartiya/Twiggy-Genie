@@ -185,3 +185,13 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.requests), 2)
         self.assertEqual(cache.metrics["joined"], 4)
         self.assertEqual(len({id(r.arguments) for r in results}), 5)
+
+    async def test_cache_log_is_aggregate_only(self):
+        from backend.genie.planner import _PlanCache
+        cache = _PlanCache()
+        with self.assertLogs("backend.genie.planner", level="INFO") as logs:
+            await cache.resolve("private-session", self.propose)
+            await cache.resolve("private-session", self.propose)
+        self.assertIn("requests=2 hits=1 joined=0 misses=1 saved_calls=1", logs.output[-1])
+        self.assertNotIn("private-session", str(logs.output))
+        self.assertNotIn("peanut", str(logs.output))

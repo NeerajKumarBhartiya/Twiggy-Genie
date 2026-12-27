@@ -297,23 +297,35 @@ _forecast_lock = asyncio.Lock()
 _forecast_retry = 0.0
 
 
-def _forecast(city, payload):
-    # Use the forecast interval containing now, never tomorrow's first entry.
-    now = datetime.now(timezone.utc)
-    series = payload["properties"]["timeseries"]
-    for entry in series:
-        start = datetime.fromisoformat(entry["time"])
-        if not start <= now < start + timedelta(hours=1):
+def _hourly(payload):
+    """Keep a bounded series so an hour change needs no new provider call."""
+    rows = payload["properties"]["timeseries"]
+    if not isinstance(rows, list):
+        raise ValueError("Invalid forecast series")
+    series = {}
+    for entry in rows[:48]:
+        try:
+            start = datetime.fromisoformat(entry["time"])
+            data = entry["data"]
+            temp = data["instant"]["details"]["air_temperature"]
+            rain = data["next_1_hours"]["details"]["precipitation_amount"]
+            if (start.tzinfo is not None and type(temp) in (int, float)
+                    and type(rain) in (int, float) and -60 <= temp <= 60 and 0 <= rain <= 500):
+                series[start] = (temp, rain)
+        except (KeyError, TypeError, ValueError, OverflowError):
             continue
-        data = entry["data"]
-        temp = data["instant"]["details"]["air_temperature"]
-        rain = data["next_1_hours"]["details"]["precipitation_amount"]
-        if (type(temp) not in (int, float) or type(rain) not in (int, float)
-                or not (-60 <= temp <= 60 and 0 <= rain <= 500)):
-            raise ValueError("Invalid forecast")
-        return {"city": city, "source": "met.no", "celsius": temp,
-                "hint": "rain" if rain > 0 else "heat" if temp >= 32 else ""}
-    raise ValueError("No current forecast")
+    if not series:
+        raise ValueError("Invalid forecast")
+    return series
+
+
+def _current_hour(city, series):
+    now = datetime.now(timezone.utc)
+    for start, (temp, rain) in series.items():
+        if timedelta(0) <= now - start < timedelta(hours=1):
+            return {"city": city, "source": "met.no", "celsius": temp,
+                    "hint": "rain" if rain > 0 else "heat" if temp >= 32 else ""}
+    return {}
 
 
 async def weather_hint(city):
@@ -324,14 +336,16 @@ async def weather_hint(city):
     now = monotonic()
     saved, retry, cached = _forecasts.get(city, (0, 0, {}))
     if cached and now < retry:
-        return cached
+        current = _current_hour(city, cached)
+        if current:
+            return current
     primary = await city_weather(city)
     if primary or monotonic() < max(retry, _forecast_retry) or _forecast_lock.locked():
         return primary
     async with _forecast_lock:
         saved, retry, cached = _forecasts.get(city, (0, 0, {}))
         if monotonic() < max(retry, _forecast_retry):
-            return cached if monotonic() < retry else {}
+            return _current_hour(city, cached) if monotonic() < retry else {}
         lat, lon = _CENTRES[city]
         try:
             async with asyncio.timeout(3), httpx.AsyncClient(timeout=2.5, trust_env=False) as client:
@@ -341,12 +355,12 @@ async def weather_hint(city):
                     headers={"User-Agent": "TwiggyGenie/1.0 github.com/NeerajKumarBhartiya/Twiggy-Genie"},
                 )
                 response.raise_for_status()
-                result = _forecast(city, response.json())
+                series = _hourly(response.json())
                 ttl = 900
                 if response.headers.get("Expires"):
                     ttl = max(ttl, parsedate_to_datetime(response.headers["Expires"]).timestamp() - time())
-                _forecasts[city] = (monotonic(), monotonic() + ttl, result)
-                return result
+                _forecasts[city] = (monotonic(), monotonic() + ttl, series)
+                return _current_hour(city, series)
         except (httpx.HTTPError, TimeoutError, OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
             status = getattr(getattr(exc, "response", None), "status_code", None)
             if status == 429:

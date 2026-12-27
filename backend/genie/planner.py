@@ -332,6 +332,18 @@ class _PlanCache:
         self.pending = {}
         self.metrics = Counter()
 
+    def _count(self, event):
+        self.metrics[event] += 1
+        if event in ("hits", "joined"):
+            self.metrics["saved_calls"] += 1
+        total = self.metrics["saved_calls"] + self.metrics["misses"]
+        if total == 1 or total % 25 == 0 or self.metrics[event] == 1:
+            logging.getLogger(__name__).info(
+                "Search plan cache requests=%d hits=%d joined=%d misses=%d saved_calls=%d",
+                total, self.metrics["hits"], self.metrics["joined"], self.metrics["misses"],
+                self.metrics["saved_calls"],
+            )
+
     async def resolve(self, key, request):
         now = monotonic()
         for old, (expires, _) in list(self.entries.items()):
@@ -339,18 +351,17 @@ class _PlanCache:
                 del self.entries[old]
         if key in self.entries:
             self.entries.move_to_end(key)
-            self.metrics.update(["hits", "saved_calls"])
-            logging.getLogger(__name__).debug("Search plan counters %s", dict(self.metrics))
+            self._count("hits")
             return SearchProposal(json.loads(self.entries[key][1]), 0, 0)
         if key in self.pending:
             # Cancelling a waiting browser must not cancel the original request.
             encoded = await asyncio.shield(self.pending[key])
             if encoded is not None:
-                self.metrics.update(["joined", "saved_calls"])
+                self._count("joined")
                 return SearchProposal(json.loads(encoded), 0, 0)
             # Questions and failures must be evaluated in the caller's own dialogue.
             return await self.resolve(key, request)
-        self.metrics["misses"] += 1
+        self._count("misses")
         future = self.pending[key] = asyncio.get_running_loop().create_future()
         encoded = None
         try:

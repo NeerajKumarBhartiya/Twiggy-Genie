@@ -1,5 +1,6 @@
 """Single-process entry point for the web client, commerce and MCP."""
 
+import logging
 import os
 
 import uvicorn
@@ -20,6 +21,11 @@ def main():
     settings("commerce_api")
     if not os.environ.get("GROQ_API_KEY", "").strip():
         raise RuntimeError("Missing GROQ_API_KEY")
+    metrics = logging.getLogger("backend.genie.planner")
+    metrics.setLevel(logging.INFO)
+    if not metrics.handlers:
+        metrics.addHandler(logging.StreamHandler())
+    metrics.propagate = False
     uvicorn.run(
         app,
         host="0.0.0.0",

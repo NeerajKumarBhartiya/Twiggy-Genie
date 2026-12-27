@@ -23,39 +23,50 @@ _ALIASES = {
 }
 _FOODS = {word: (name,) for name, words in _ALIASES.items() for word in words.split()}
 _FOODS.update({"nut": ("peanut", "tree_nut"), "nuts": ("peanut", "tree_nut")})
+_MEAT = {"chicken", "chiken", "chikn", "chickn", "chikin", "murga", "murgi",
+         "machhli", "machli", "gosht", "keema", "कीमा", "गोश्त", "मुर्गी", "murgh", "murg", "mutton", "meat", "fish",
+        "pork", "beef", "lamb", "nonveg", "nonvegetarian", "seafood", "चिकन",
+        "मटन", "मछली", "मुर्गा", "मांसाहारी", "नॉनवेज"}
+_INGREDIENTS = dict(_FOODS)
+_INGREDIENTS.update({x: ("meat",) for x in _MEAT})
+_INGREDIENTS.update({term: ("dairy",) for term in "paneer cheese butter ghee पनीर घी".split()})
+
 _PREFIX = re.compile(
-    r"(?:^| )(?:no|without|avoid|skip|exclude|leave out|allergic to|allergy to|free of|bina|बिना|"
+    r"(?:^| )(?:no|not|without|avoid|skip|exclude|leave out|allergic to|allergy to|free of|bina|बिना|"
     r"(?:can't|cant|cannot|can not|don't|dont|do not) (?:eat|have|consume)|"
-    r"(?:don't|dont|do not) (?:add|include)|allergens?) $"
+    r"(?:don't|dont|do not) (?:add|include|want|like|need)|allergens?) $"
 )
 _SUFFIX = re.compile(
-    r" (?:free|allergies|allergy|se al{1,2}erg[iy]|ke bina|nahin?|"
-    r"nahi chahiye|नहीं चाहिए|मत मिलाना|mat milana|mat (?:da{1,2}l(?:o|na)|add karo)|के बिना|मत डालो|मत डालना|नहीं|से एलर्जी|फ्री)(?: |$)"
+    r" (?:free|mat|मत|allergies|allergy|se al{1,2}erg[iy]|ke bina|nahin?|"
+    r"के बिना|नहीं|से एलर्जी|फ्री)(?: |$)"
 )
 _JOIN = {"and", "or", "aur", "ya", "और", "या", "&", "+", "/"}
 _FORMS = {"oil", "oils", "butter", "sauce", "powder", "flour", "tel", "तेल"}
 
 
-def explicit_exclusions(text: str) -> set[str]:
+def _ingredient_groups(text: str):
     """Apply an explicit exclusion cue to its whole connected ingredient list."""
     text = unicodedata.normalize("NFKC", text).casefold().replace("’", "'")
     text = re.sub(r"[-_‐‑–—:()‘“”\"*]", " ", text)
     text = re.sub(r"(?<![a-z])'|'(?![a-z])", " ", text)
-    text = re.sub(r"[,，、،;]", " , ", text)
-    text = re.sub(r"([/&+.!?।])", r" \1 ", text)
+    text = re.sub(r"[,，、،]", " , ", text)
+    text = re.sub(r"([/&+.!?।;])", r" \1 ", text)
     words = " ".join(text.split())
     words = re.sub(r"(?<!\S)(?:tree nuts?|ट्री नट्स?)(?!\S)", "treenut", words)
+    words = re.sub(r"(?<!\S)(?:non veg(?:etarian)?|नॉन वेज)(?!\S)", "nonveg", words)
+    words = re.sub(r"\b(?:mock|vegan|plant based|meatless|soy|soya) (?:chicken|meat|fish)\b",
+                   lambda m: m[0].split()[0], words)
+    words = re.sub(r"\b(?:non dairy|(?:cocoa|apple|sunflower) butter)\b", "substitute", words)
     tokens = words.split()
-    result = set()
     i = 0
     while i < len(tokens):
-        if tokens[i] not in _FOODS:
+        if tokens[i] not in _INGREDIENTS:
             i += 1
             continue
         start = i
-        group = set()
+        group = []
         while True:
-            group.update(_FOODS[tokens[i]])
+            group.append(tokens[i])
             i += 1
             if tokens[i:i + 2] in (["ka", "tel"], ["का", "तेल"]):
                 i += 2
@@ -67,14 +78,18 @@ def explicit_exclusions(text: str) -> set[str]:
                 j += 1
             if j < len(tokens) and tokens[j] in _JOIN:
                 j += 1
-            if j == i or j >= len(tokens) or tokens[j] not in _FOODS:
+            if j == i or j >= len(tokens) or tokens[j] not in _INGREDIENTS:
                 break
             i = j
         before = " ".join(tokens[max(0, start - 4):start]) + " "
         after = " " + " ".join(tokens[i:i + 4])
-        if _PREFIX.search(before) or _SUFFIX.match(after):
-            result.update(group)
-    return result
+        yield group, bool(_PREFIX.search(before) or _SUFFIX.match(after))
+
+
+def explicit_exclusions(text: str) -> set[str]:
+    """Only catalogue allergen codes may cross the MCP boundary."""
+    return {code for group, excluded in _ingredient_groups(text) if excluded
+            for token in group for code in _FOODS.get(token, ())}
 
 
 # Catalogue names have a numeric branch suffix. Only bypass planning for
@@ -173,38 +188,14 @@ async def search(
 
 def profile_conflict(text, diet, allergens):
     """Explain explicit ingredient conflicts. Catalogue checks remain authoritative."""
-    words = " " + re.sub(r"[^a-z\u0900-\u097f]+", " ", text.casefold()).strip() + " "
-    words = re.sub(r"\b(?:mock|vegan|plant based|meatless|soy|soya) (?:chicken|meat|fish)\b", " ", words)
-    words = re.sub(r"\b(?:eggplant|eggless|eggs? free|non dairy|dairy free)\b", " ", words)
-    avoided = explicit_exclusions(text)
-    meat = {"chicken", "chiken", "chikn", "chickn", "chikin", "murga", "murgi", "machhli", "machli", "gosht", "keema", "कीमा", "गोश्त", "मुर्गी", "murgh", "murg", "mutton", "meat", "fish",
-            "pork", "beef", "lamb", "nonveg", "nonvegetarian", "seafood", "चिकन",
-            "मटन", "मछली", "मुर्गा", "मांसाहारी", "नॉनवेज"}
-    aliases = dict(_FOODS)
-    aliases.update({x: ("meat",) for x in meat})
-    for name, terms in {
-        "shellfish": "shrimp prawns prawn crab झींगा",
-        "dairy": "paneer cheese butter ghee पनीर घी",
-        "tree_nut": "almond almonds cashew cashews kaju badam काजू बादाम",
-    }.items():
-        aliases.update({term: (name,) for term in terms.split()})
-    words = re.sub(r"non veg(?:etarian)? |नॉन वेज ", "nonveg ", words)
-    words = re.sub(r"tree nuts? ", "treenut ", words)
-    words = re.sub(r"(?:cocoa|apple|sunflower) butter ", " ", words)
-    words = re.sub(r"(peanut|almond|cashew) butter ", r"\1 ", words)
-    tokens = words.split()
-    for i, token in enumerate(tokens):
-        before, after = " ".join(tokens[:i]), " ".join(tokens[i+1:])
-        if re.search(r"(?:^| )(?:no|not|without|avoid|bina|बिना|allergic to|cannot eat|can t eat)$", before):
+    for group, excluded in _ingredient_groups(text):
+        if excluded:
             continue
-        if re.match(r"(?:free|nahi|nahin|mat|ke bina|नहीं|मत|के बिना)(?: |$)", after):
-            continue
-        for ingredient in aliases.get(token, ()):
-            if ingredient in avoided:
-                continue
-            if ingredient in allergens:
-                return "allergy", ingredient.replace("_", " ")
-            if ((ingredient in {"meat", "shellfish"} and diet != "nonveg")
-                    or (ingredient == "egg" and diet in {"veg", "jain"})):
-                return "diet", {"veg": "vegetarian", "jain": "Jain", "eggetarian": "eggetarian"}[diet]
+        for token in group:
+            for ingredient in _INGREDIENTS[token]:
+                if ingredient in allergens:
+                    return "allergy", ingredient.replace("_", " ")
+                if ((ingredient in {"meat", "shellfish"} and diet != "nonveg")
+                        or (ingredient == "egg" and diet in {"veg", "jain"})):
+                    return "diet", {"veg": "vegetarian", "jain": "Jain", "eggetarian": "eggetarian"}[diet]
     return None

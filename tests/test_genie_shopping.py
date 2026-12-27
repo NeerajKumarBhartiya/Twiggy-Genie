@@ -851,3 +851,32 @@ class RestrictionTests(unittest.IsolatedAsyncioTestCase):
             text, _, _ = dialogue.prepare(answer, SearchFilters(), CheckoutLimits(), CheckoutLimits())
             self.assertIn("No additional allergies", text)
             self.assertIn("soy", dialogue.exclusions)
+
+    def test_exclusions_across_lists(self):
+        from backend.genie.mcp_search import explicit_exclusions, profile_conflict
+        for phrase, excluded in [
+            ("Show vegetarian biryani without chicken or egg under ₹300", {"egg"}),
+            ("I do not want chicken. Show me veg dosa under ₹300", set()),
+            ("I don't want chicken. Show me dosa.", set()),
+            ("No chicken or fish, show vegetarian food.", set()),
+            ("No egg or chicken", {"egg"}),
+            ("Bina chicken aur egg ke kuch dikhao.", {"egg"}),
+            ("Chicken ya anda nahi chahiye", {"egg"}),
+            ("चिकन और अंडा मत डालना", {"egg"}),
+            ("चिकन या अंडा नहीं चाहिए", {"egg"}),
+            ("No peanuts, almonds or cashews.", {"peanut", "tree_nut"}),
+            ("Exclude chicken, egg and peanut oil", {"egg", "peanut"}),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertIsNone(profile_conflict(phrase, "veg", ["peanut", "tree_nut"]))
+                self.assertEqual(explicit_exclusions(phrase), excluded)
+
+    def test_positive_clause_after_exclusion(self):
+        from backend.genie.mcp_search import profile_conflict
+        for text in ("No chicken, but I want egg curry.", "No chicken; egg curry please",
+                     "No egg. Show chicken", "No fish, show me mutton"):
+            for diet in ("veg", "jain"):
+                self.assertEqual(profile_conflict(text, diet, [])[0], "diet")
+        self.assertEqual(profile_conflict("No milk. I want cheese", "veg", ["dairy"]),
+                         ("allergy", "dairy"))
+        self.assertIsNone(profile_conflict("No chicken, but I want egg curry", "eggetarian", []))

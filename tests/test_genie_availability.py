@@ -766,3 +766,30 @@ class ForecastTests(unittest.IsolatedAsyncioTestCase):
             for city in ("Delhi", "Pune", "Unknown"):
                 self.assertEqual(await rec.weather_hint(city), {})
             get.assert_awaited_once()
+
+    async def test_forecast_hour_rollover(self):
+        from datetime import datetime, timezone
+        from backend.genie import recommendations as rec
+
+        def hour(number, temp):
+            return {"time": f"2026-12-27T{number}:00:00Z", "data": {
+                "instant": {"details": {"air_temperature": temp}},
+                "next_1_hours": {"details": {"precipitation_amount": 0}},
+            }}
+
+        rows = [hour(10, 25), {}, hour(11, 35)]
+        response = Mock(headers={}, json=lambda: {"properties": {"timeseries": rows}})
+        with (patch.object(rec, "_forecasts", {}), patch.object(rec, "_forecast_retry", 0),
+              patch.object(rec, "city_weather", return_value={}),
+              patch.object(rec, "datetime", wraps=datetime) as clock,
+              patch.object(rec, "monotonic", return_value=0) as elapsed,
+              patch("httpx.AsyncClient.get", return_value=response) as get):
+            clock.now.return_value = datetime(2026, 12, 27, 10, 59, tzinfo=timezone.utc)
+            self.assertEqual((await rec.weather_hint("Pune"))["celsius"], 25)
+            elapsed.return_value = 120
+            clock.now.return_value = datetime(2026, 12, 27, 11, 1, tzinfo=timezone.utc)
+            current = await rec.weather_hint("Pune")
+            self.assertEqual((current["celsius"], current["hint"]), (35, "heat"))
+            clock.now.return_value = datetime(2026, 12, 27, 12, 0, tzinfo=timezone.utc)
+            self.assertEqual(await rec.weather_hint("Pune"), {})
+            get.assert_awaited_once()
